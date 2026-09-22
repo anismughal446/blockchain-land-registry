@@ -1,0 +1,33 @@
+from django import forms
+from django.contrib.auth.forms import UserCreationForm
+from .utils import verify_wallet_address, web3_is_connected
+from .models import User
+
+
+class SignUpForm(UserCreationForm):
+
+    class Meta:
+        model = User
+        fields = ('username', 'first_name','last_name', 'private' ,'wallet', 'cnic', 'password1', 'password2', )
+        
+    # this function will be used for the validation
+    def clean(self):
+        super(SignUpForm, self).clean()
+        username = self.cleaned_data.get('username')
+        # wallet = self.cleaned_data.get('wallet')
+        cnic = self.cleaned_data.get('cnic')
+        
+        # if wallet:
+        #     check = verify_wallet_address(wallet)
+        #     if web3_is_connected():
+        #         if not check:
+        #             self._errors['wallet'] = self.error_class(['Wallet id is incorrect.'])
+                
+        if len(username) < 5:
+            self._errors['username'] = self.error_class(['Minimum 5 characters required'])
+            
+        if len(cnic) < 13:
+            self._errors['cnic'] = self.error_class(['Post Should Contain a minimum of 13 characters'])
+            
+        return self.cleaned_data
+    

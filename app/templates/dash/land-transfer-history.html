@@ -1,0 +1,178 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <!-- ================= COMPLETED TRANSFERS ================= -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-success">
+                Completed Land Transfers
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-bordered">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Land ID</th>
+                            <th>Land Address</th>
+                            <th>Seller</th>
+                            <th>Buyer</th>
+                            <th>Amount</th>
+                            <th>Payment</th>
+                            <th>Payment TX</th>
+                            <th>Ownership Transfer</th>
+                            <th>Transfer TX</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                    {% for i in completed_transfers %}
+
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ i.land.id }}</td>
+                            <td>{{ i.land.address }}</td>
+                            <td>{{ i.land.user.username }}</td>
+                            <td>{{ i.sender.username }}</td>
+                            <td>Rs. {{ i.amount }}</td>
+
+                            <td>
+                                <span class="badge badge-success">
+                                    Payment Completed
+                                </span>
+                            </td>
+
+                            <td>
+                                {% if i.tx_hash %}
+                                    <small>{{ i.tx_hash }}</small>
+                                {% else %}
+                                    Not available
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <span class="badge badge-success">
+                                    Ownership Transferred
+                                </span>
+                            </td>
+
+                            <td>
+                                {% if i.transfer_tx_hash %}
+                                    <small>{{ i.transfer_tx_hash }}</small>
+                                {% else %}
+                                    Completed (Legacy Record)
+                                {% endif %}
+                            </td>
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="10" class="text-center">
+                                No completed land transfers found.
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+
+
+    <!-- ================= PENDING TRANSFERS ================= -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-warning">
+                Pending Land Transfers
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-bordered">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Land ID</th>
+                            <th>Land Address</th>
+                            <th>Seller</th>
+                            <th>Buyer</th>
+                            <th>Amount</th>
+                            <th>Payment</th>
+                            <th>Payment TX</th>
+                            <th>Ownership Transfer</th>
+                            <th>Transfer TX</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                    {% for i in pending_transfers %}
+
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ i.land.id }}</td>
+                            <td>{{ i.land.address }}</td>
+                            <td>{{ i.land.user.username }}</td>
+                            <td>{{ i.sender.username }}</td>
+                            <td>Rs. {{ i.amount }}</td>
+
+                            <td>
+                                <span class="badge badge-success">
+                                    Payment Completed
+                                </span>
+                            </td>
+
+                            <td>
+                                {% if i.tx_hash %}
+                                    <small>{{ i.tx_hash }}</small>
+                                {% else %}
+                                    Not available
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <span class="badge badge-warning">
+                                    Transfer Pending
+                                </span>
+                            </td>
+
+                            <td>
+                                Not available
+                            </td>
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="10" class="text-center">
+                                No pending land transfers found.
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

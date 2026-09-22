@@ -1,0 +1,447 @@
+{% extends 'user/base.html' %}
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Pending Land Transfers
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Land ID</th>
+                            <th>Land Address</th>
+                            <th>Buyer</th>
+                            <th>Buyer Wallet</th>
+                            <th>Payment</th>
+                            <th>Transfer</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for i in object_list %}
+
+                        <tr>
+
+                            <td>
+                                {{ forloop.counter }}
+                            </td>
+
+                            <td>
+                                {{ i.land.id }}
+                            </td>
+
+                            <td>
+                                {{ i.land.address }}
+                            </td>
+
+                            <td>
+                                {{ i.sender.username }}
+                            </td>
+
+                            <td>
+                                <small>
+                                    {{ i.sender.wallet }}
+                                </small>
+                            </td>
+
+                            <td>
+                                <span
+                                    class="badge bg-success"
+                                    style="color:white;"
+                                >
+                                    Payment Completed
+                                </span>
+                            </td>
+
+                            <td>
+
+                                <button
+                                    type="button"
+                                    class="btn btn-primary btn-sm"
+                                    onclick="startSellerTransfer({{ i.id }})"
+                                >
+                                    Transfer Ownership
+                                </button>
+
+                            </td>
+
+                        </tr>
+
+                        {% empty %}
+
+                        <tr>
+                            <td colspan="7" class="text-center">
+                                No pending land transfers.
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<script>
+
+async function startSellerTransfer(requestId) {
+
+    console.log("=================================");
+    console.log("SELLER LAND TRANSFER");
+    console.log("Request ID:", requestId);
+    console.log("=================================");
+
+
+    /*
+     * STEP 1
+     * Check MetaMask.
+     */
+
+    if (!window.ethereum) {
+
+        alert(
+            "MetaMask is not installed or is not available on this page."
+        );
+
+        return;
+    }
+
+
+    try {
+
+        /*
+         * STEP 2
+         * Ask Django for transfer information.
+         */
+
+        const prepareResponse = await fetch(
+            "{% url 'prepare-land-transfer' %}",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type":
+                        "application/x-www-form-urlencoded",
+
+                    "X-CSRFToken":
+                        "{{ csrf_token }}"
+                },
+
+                body:
+                    "request_id=" +
+                    encodeURIComponent(requestId)
+            }
+        );
+
+
+        const prepareData =
+            await prepareResponse.json();
+
+
+        console.log(
+            "Prepare response:",
+            prepareData
+        );
+
+
+        if (!prepareData.success) {
+
+            alert(
+                "Transfer preparation failed:\n\n" +
+                prepareData.error
+            );
+
+            return;
+        }
+
+
+        /*
+         * STEP 3
+         * Connect seller MetaMask.
+         */
+
+        const accounts =
+            await window.ethereum.request({
+                method: "eth_requestAccounts"
+            });
+
+
+        if (!accounts || accounts.length === 0) {
+
+            alert(
+                "No MetaMask account is connected."
+            );
+
+            return;
+        }
+
+
+        const sellerWallet =
+            accounts[0];
+
+
+        console.log(
+            "Connected seller wallet:",
+            sellerWallet
+        );
+
+
+        console.log(
+            "Expected seller wallet:",
+            prepareData.seller_wallet
+        );
+
+
+        /*
+         * STEP 4
+         * Make sure current MetaMask account
+         * belongs to the land owner.
+         */
+
+        if (
+            sellerWallet.toLowerCase() !==
+            prepareData.seller_wallet.toLowerCase()
+        ) {
+
+            alert(
+                "Wrong MetaMask account.\n\n" +
+
+                "Land owner:\n" +
+                prepareData.seller_wallet +
+
+                "\n\nConnected MetaMask:\n" +
+                sellerWallet +
+
+                "\n\nPlease switch MetaMask to the land owner's wallet."
+            );
+
+            return;
+        }
+
+
+        /*
+         * STEP 5
+         * Verify Ganache network.
+         */
+
+        const chainId =
+            await window.ethereum.request({
+                method: "eth_chainId"
+            });
+
+
+        console.log(
+            "Chain ID:",
+            chainId
+        );
+
+
+        if (parseInt(chainId, 16) !== 1337) {
+
+            alert(
+                "Wrong network.\n\n" +
+                "Please connect MetaMask to Ganache.\n\n" +
+                "Expected Chain ID: 1337"
+            );
+
+            return;
+        }
+
+
+        /*
+         * STEP 6
+         * Encode:
+         *
+         * transfer(uint256,address)
+         *
+         * Function selector:
+         * b7760c8f
+         */
+
+        const landIdHex =
+            BigInt(prepareData.land_id)
+                .toString(16)
+                .padStart(64, "0");
+
+
+        const buyerAddress =
+            prepareData.buyer_wallet
+                .replace(/^0x/, "")
+                .toLowerCase()
+                .padStart(64, "0");
+
+
+        const transferData =
+            "0x" +
+            "b7760c8f" +
+            landIdHex +
+            buyerAddress;
+
+
+        console.log(
+            "Transfer calldata:",
+            transferData
+        );
+
+
+        /*
+         * STEP 7
+         * Seller signs transaction in MetaMask.
+         */
+
+        const txHash =
+            await window.ethereum.request({
+
+                method:
+                    "eth_sendTransaction",
+
+                params: [
+                    {
+                        from:
+                            sellerWallet,
+
+                        to:
+                            prepareData.contract_address,
+
+                        data:
+                            transferData,
+
+                        value:
+                            "0x0"
+                    }
+                ]
+
+            });
+
+
+        console.log(
+            "Transfer TX:",
+            txHash
+        );
+
+
+        /*
+         * STEP 8
+         * Django verifies blockchain transaction.
+         */
+
+        const verifyResponse =
+            await fetch(
+                "{% url 'verify-land-transfer' %}",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/x-www-form-urlencoded",
+
+                        "X-CSRFToken":
+                            "{{ csrf_token }}"
+                    },
+
+                    body:
+                        "request_id=" +
+                        encodeURIComponent(requestId) +
+
+                        "&tx_hash=" +
+                        encodeURIComponent(txHash)
+                }
+            );
+
+
+        const verifyData =
+            await verifyResponse.json();
+
+
+        console.log(
+            "Verification:",
+            verifyData
+        );
+
+
+        /*
+         * STEP 9
+         * Final result.
+         */
+
+        if (verifyData.success) {
+
+            alert(
+                "LAND OWNERSHIP TRANSFER SUCCESSFUL!\n\n" +
+
+                "Land ID: " +
+                prepareData.land_id +
+
+                "\n\nNew Owner:\n" +
+                prepareData.buyer_wallet +
+
+                "\n\nTransaction:\n" +
+                txHash
+            );
+
+
+            window.location.reload();
+
+        } else {
+
+            alert(
+                "Blockchain transaction was submitted, " +
+                "but verification failed.\n\n" +
+
+                verifyData.error
+            );
+
+        }
+
+
+    } catch (error) {
+
+        console.error(
+            "SELLER TRANSFER ERROR:",
+            error
+        );
+
+
+        if (error.code === 4001) {
+
+            alert(
+                "Transaction was rejected in MetaMask."
+            );
+
+            return;
+        }
+
+
+        alert(
+            "Transfer failed:\n\n" +
+            error.message
+        );
+
+    }
+
+}
+
+</script>
+
+{% endblock %}

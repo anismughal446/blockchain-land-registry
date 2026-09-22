@@ -1,0 +1,756 @@
+import json
+import random
+import os
+
+from web3 import Web3
+
+from django.shortcuts import render, redirect, reverse
+from django.views.generic.base import TemplateView
+from django.views.generic import ListView
+from django.views.generic.edit import CreateView
+from django.urls import reverse_lazy
+from django.http import HttpResponse
+from django.contrib import messages
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.views import LoginView
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.views import LoginView
+
+from app import models
+
+from .forms import SignUpForm
+from .utils import (
+    web3_is_connected,
+    deploy,
+    upload_property,
+    property_detail,
+    verify_wallet_address,
+)
+
+
+# =========================================================
+# HOME
+# =========================================================
+
+class Home(TemplateView):
+    template_name = 'index.html'
+
+
+# =========================================================
+# LOGIN
+# =========================================================
+
+class CustomLoginView(LoginView):
+    template_name = "registration/login.html"
+    redirect_authenticated_user = True
+
+    def get_success_url(self):
+        if self.request.user.is_superuser:
+            return "/dashboard/"
+        return "/user/dashboard/"
+
+
+# =========================================================
+# REGISTER
+# =========================================================
+
+class Register(CreateView):
+    form_class = SignUpForm
+    success_url = reverse_lazy('login')
+    template_name = "register.html"
+
+    def get_context_data(self, **kwargs):
+        data = super().get_context_data(**kwargs)
+        data['web3'] = True
+        return data
+
+
+# =========================================================
+# TRANSACTION
+# =========================================================
+
+class Transaction(TemplateView):
+    template_name = 'transaction.html'
+
+    def get_context_data(self, **kwargs):
+        context = super(Transaction, self).get_context_data(**kwargs)
+
+        context['transaction'] = models.Property.objects.filter(
+            user_id=self.request.user.id
+        )
+
+        return context
+
+
+# =========================================================
+# TRANSFER CONTRACT
+# =========================================================
+
+class TransferContract(TemplateView):
+    template_name = 'transfer_contract.html'
+
+
+# =========================================================
+# NEW CONTRACT
+# =========================================================
+
+class NewContract(TemplateView):
+    template_name = 'add.html'
+
+    def get_context_data(self, **kwargs):
+        context = super(NewContract, self).get_context_data(**kwargs)
+
+        # context['is_connected'] = w3.isConnected()
+
+        return context
+
+    def post(self, request):
+        account = request.POST.get('account')
+        private_key = request.POST.get('p_key')
+        value = request.POST.get('value')
+        gas = request.POST.get('gas')
+        gas_price = request.POST.get('gas_price')
+
+        try:
+            # Blockchain code will be connected later.
+
+            my = models.Property(
+                user_id=self.request.user.id,
+                account=account,
+                private_key=private_key,
+                value=value,
+                gas=gas,
+                gas_price=gas_price
+            )
+
+            my.save()
+
+        except Exception as e:
+            return render(
+                self.request,
+                'new_contract.html',
+                {
+                    'msg': 'error while creating property'
+                }
+            )
+
+        return redirect(reverse('home'))
+
+
+# =========================================================
+# DASHBOARD
+# =========================================================
+
+class Dashboard(TemplateView):
+    template_name = 'dash/index.html'
+
+
+# =========================================================
+# VERIFY USER
+# =========================================================
+
+class VerifyUser(ListView):
+    model = models.User
+    template_name = 'dash/verify-user.html'
+
+    def get_queryset(self):
+        return self.model.objects.filter(is_superuser=False)
+
+    def get(self, request, *args, **kwargs):
+        query = self.request.GET.get('q')
+
+        if query:
+            self.model.objects.filter(id=query).update(
+                is_active=True
+            )
+
+        return super(VerifyUser, self).get(
+            request,
+            *args,
+            **kwargs
+        )
+
+
+# =========================================================
+# LAND TRANSFER HISTORY
+# =========================================================
+
+class LandTransferHistory(ListView):
+    model = models.Request
+    template_name = 'dash/land-transfer-history.html'
+
+
+# =========================================================
+# VERIFY LAND
+# =========================================================
+
+class VerifyLand(ListView):
+    model = models.Land
+    template_name = 'dash/verify-land.html'
+
+    def post(self, request, *args, **kwargs):
+        query = request.POST.get("user")
+
+        if not query:
+            messages.error(request, "No land was selected.")
+            return redirect(reverse('verify-land'))
+
+        try:
+            land = self.model.objects.get(id=query)
+        except self.model.DoesNotExist:
+            messages.error(request, "Land not found.")
+            return redirect(reverse('verify-land'))
+
+        # Already verified in Django
+        if land.verfy:
+            messages.info(request, "This land is already verified.")
+            return redirect(reverse('verify-land'))
+
+        contract_address = "0xC2091eE79de02dEF8039687e1511bfec15eec1d5"
+
+        try:
+            # -------------------------------------------------
+            # STEP 1: Check blockchain first
+            # -------------------------------------------------
+            blockchain_data = property_detail(
+                land.user.wallet,
+                contract_address,
+                land.id
+            )
+
+            blockchain_address = blockchain_data[0]
+            blockchain_owner = blockchain_data[1]
+
+            print("========== BLOCKCHAIN PRE-CHECK ==========")
+            print("Land ID:", land.id)
+            print("Django wallet:", land.user.wallet)
+            print("Blockchain address:", blockchain_address)
+            print("Blockchain owner:", blockchain_owner)
+
+            # -------------------------------------------------
+            # STEP 2: Property already exists on blockchain
+            # -------------------------------------------------
+            zero_address = "0x0000000000000000000000000000000000000000"
+
+            if blockchain_owner.lower() != zero_address.lower():
+
+                # Same owner -> synchronize Django instead of
+                # sending another blockchain transaction
+                if blockchain_owner.lower() == land.user.wallet.lower():
+
+                    land.verfy = True
+                    land.contract_id = contract_address
+                    land.save()
+
+                    messages.success(
+                        request,
+                        "Land was already verified on the blockchain. Django record has been synchronized."
+                    )
+
+                    print("Land already exists on blockchain.")
+                    print("Django record synchronized.")
+
+                    return redirect(reverse('verify-land'))
+
+                # Different owner -> do NOT overwrite blockchain data
+                messages.error(
+                    request,
+                    "This land ID already exists on the blockchain with a different owner."
+                )
+
+                print("BLOCKCHAIN OWNER CONFLICT")
+                print("Expected owner:", land.user.wallet)
+                print("Actual owner:", blockchain_owner)
+
+                return redirect(reverse('verify-land'))
+
+            # -------------------------------------------------
+            # STEP 3: Property does not exist
+            # Send new blockchain transaction
+            # -------------------------------------------------
+            print("Land does not exist on blockchain.")
+            print("Sending new blockchain transaction...")
+
+            result = upload_property(
+                land.user.wallet,
+                contract_address,
+                os.environ["GANACHE_PRIVATE_KEY"],
+                land.id,
+                land.address
+            )
+
+            if isinstance(result, Exception):
+                messages.error(
+                    request,
+                    f"Blockchain upload failed: {result}"
+                )
+
+                print("Blockchain upload failed:", result)
+
+                return redirect(reverse('verify-land'))
+
+            # -------------------------------------------------
+            # STEP 4: Check transaction status
+            # -------------------------------------------------
+            if result["status"] != 1:
+                messages.error(
+                    request,
+                    "Blockchain transaction failed."
+                )
+
+                print("========== BLOCKCHAIN TRANSACTION FAILED ==========")
+                print("Transaction result:", result)
+                print("Transaction status:", result["status"])
+
+                return redirect(reverse('verify-land'))
+
+            # -------------------------------------------------
+            # STEP 5: Blockchain successful -> update Django
+            # -------------------------------------------------
+            land.verfy = True
+            land.contract_id = contract_address
+            land.save()
+
+            tx_hash = result["transactionHash"].hex()
+
+            messages.success(
+                request,
+                f"Land verified successfully. Transaction: {tx_hash}"
+            )
+
+            print("========== BLOCKCHAIN UPLOAD SUCCESSFUL ==========")
+            print("Transaction:", tx_hash)
+
+        except Exception as e:
+            messages.error(
+                request,
+                f"Blockchain verification error: {e}"
+            )
+
+            print("========== BLOCKCHAIN VERIFICATION ERROR ==========")
+            print("Error:", e)
+
+        return redirect(reverse('verify-land')) 
+
+
+# =========================================================
+# LAND TRANSFER
+# =========================================================
+
+class LandTransfer(ListView):
+    template_name = 'dash/land-transfer.html'
+    model = models.Request
+
+    def get_queryset(self):
+        return self.model.objects.filter(
+            payment=True,
+            inspector_approval=False,
+            offer_accept=True
+        )
+
+    def post(self, request, *args, **kwargs):
+
+        request_id = self.request.POST["land_id"]
+
+        get_request = self.model.objects.get(
+            id=request_id
+        )
+
+        get_land = models.Land.objects.get(
+            id=get_request.land_id
+        )
+
+        try:
+
+            print(
+                f"Current owner wallet: {get_land.user.wallet}"
+            )
+
+            # =================================================
+            # BLOCKCHAIN TRANSFER
+            # =================================================
+
+            # transfer_property(
+            #     get_land.user.wallet,
+            #     get_land.contract_id,
+            #     get_land.user.private,
+            #     get_request.sender.wallet,
+            #     get_land.id
+            # )
+
+            # =================================================
+            # TRANSFER OWNERSHIP
+            # =================================================
+
+            get_land.user_id = get_request.sender_id
+
+            # Land is no longer available for sale
+            get_land.for_sell = False
+
+            get_land.save()
+
+            # =================================================
+            # COMPLETE SELECTED REQUEST
+            # =================================================
+
+            get_request.inspector_approval = True
+            get_request.save()
+
+            # =================================================
+            # REJECT OTHER PENDING REQUESTS
+            # =================================================
+
+            models.Request.objects.filter(
+                land_id=get_land.id,
+                inspector_approval=False,
+                offer_reject=False
+            ).exclude(
+                id=get_request.id
+            ).update(
+                offer_reject=True,
+                status=True
+            )
+
+            return redirect(
+                reverse('land-transfer')
+            )
+
+        except Exception as e:
+
+            print("***", e)
+
+            return redirect(
+                reverse('land-transfer')
+            )
+
+
+# =========================================================
+# USER DASHBOARD
+# =========================================================
+
+class UserDashboard(TemplateView):
+    template_name = 'user/index.html'
+
+
+# =========================================================
+# ADD LAND
+# =========================================================
+
+class UserAddLand(TemplateView):
+    template_name = 'user/add-land.html'
+
+    def post(self, request):
+
+        area = request.POST.get('area')
+        address = request.POST.get('address')
+        price = request.POST.get('price')
+        survey = request.POST.get('survey')
+        document = request.FILES.get('document')
+
+        try:
+
+            my = models.Land(
+                user_id=self.request.user.id,
+                area=area,
+                address=address,
+                price=price,
+                survey_no=survey,
+                document=document
+            )
+
+            my.save()
+
+        except Exception as e:
+
+            print("***", e)
+
+            return render(
+                self.request,
+                'user/add-land.html',
+                {
+                    'msg': 'error while creating property'
+                }
+            )
+
+        return redirect(
+            reverse('my-land')
+        )
+
+
+# =========================================================
+# MY LAND
+# =========================================================
+
+class UserMyLand(ListView):
+    template_name = 'user/my-land.html'
+    model = models.Land
+
+    def get_queryset(self):
+        return self.model.objects.filter(
+            user_id=self.request.user.id,
+            verfy=True
+        )
+
+    def get(self, request, *args, **kwargs):
+        query = request.GET.get('q')
+        status = request.GET.get('s')
+
+        if query and status in ["0", "1"]:
+            try:
+                land = self.model.objects.get(
+                    id=query,
+                    user_id=self.request.user.id,
+                    verfy=True
+                )
+
+                land.for_sell = (status == "1")
+                land.save()
+
+            except self.model.DoesNotExist:
+                pass
+
+            return redirect(reverse('my-land'))
+
+        return super().get(
+            request,
+            *args,
+            **kwargs
+        )
+
+
+# =========================================================
+# LAND GALLERY
+# =========================================================
+
+class UserLandGallery(ListView):
+    template_name = 'user/land-gellery.html'
+    model = models.Land
+
+    def get_queryset(self):
+
+        return self.model.objects.filter(
+            verfy=True,
+            for_sell=True
+        ).exclude(
+            user=self.request.user
+        )
+
+    def post(self, request):
+        print("GALLERY POST DATA:", request.POST)
+        print("LOGGED-IN USER:", request.user.username)
+
+        land = request.POST.get('land_id')
+        amount = request.POST.get('amount')
+
+        get_land = self.model.objects.get(
+            id=land
+        )
+
+        # =================================================
+        # BLOCKCHAIN PAYMENT
+        # =================================================
+
+        # provider = Web3.HTTPProvider(
+        #     'HTTP://127.0.0.1:7545'
+        # )
+
+        # w3 = Web3(provider)
+
+        # buyer_dealer_txn = {
+        #     'from': self.request.user.wallet,
+        #     'to': get_land.user.wallet,
+        #     'value': w3.toWei(5, 'ether'),
+        #     'gas': 90000,
+        #     'gasPrice': 18000000000,
+        #     'nonce': 0,
+        #     'chainId': 2022
+        # }
+
+        # buyer_priv_key = self.request.user.private
+
+        # signed_txn = w3.eth.account.signTransaction(
+        #     buyer_dealer_txn,
+        #     buyer_priv_key
+        # )
+
+        # txn = w3.eth.sendRawTransaction(
+        #     signed_txn.rawTransaction
+        # )
+
+        # =================================================
+        # CHECK EXISTING REQUEST
+        # =================================================
+
+        existing_request = models.Request.objects.filter(
+            land_id=land,
+            status=False
+        ).first()
+
+        if existing_request:
+
+            return redirect(
+                reverse('land-gellery')
+            )
+
+        # =================================================
+        # CREATE REQUEST
+        # =================================================
+
+        models.Request.objects.create(
+            sender=self.request.user,
+            land_id=land,
+            amount=amount
+        )
+
+        return redirect(
+            reverse('land-gellery')
+        )
+
+
+# =========================================================
+# RECEIVED REQUESTS
+# =========================================================
+
+class UserReceivedRequest(ListView):
+    template_name = 'user/my-received-request.html'
+    model = models.Request
+
+    def get_queryset(self):
+
+        return self.model.objects.filter(
+            land__user=self.request.user,
+            status=False
+        )
+
+    def get(self, request, *args, **kwargs):
+
+        query_a = self.request.GET.get('a')
+        query_r = self.request.GET.get('r')
+
+        # =================================================
+        # ACCEPT REQUEST
+        # =================================================
+
+        if query_a:
+
+            self.model.objects.filter(
+                id=query_a,
+                land__user=self.request.user
+            ).update(
+                offer_accept=True,
+                status=True
+            )
+
+            return redirect(
+                reverse('received-request')
+            )
+
+        # =================================================
+        # REJECT REQUEST
+        # =================================================
+
+        if query_r:
+
+            self.model.objects.filter(
+                id=query_r,
+                land__user=self.request.user
+            ).update(
+                offer_reject=True,
+                status=True
+            )
+
+            return redirect(
+                reverse('received-request')
+            )
+
+        return super(
+            UserReceivedRequest,
+            self
+        ).get(
+            request,
+            *args,
+            **kwargs
+        )
+
+
+# =========================================================
+# SENT REQUESTS
+# =========================================================
+
+
+class UserSentRequest(ListView):
+    template_name = 'user/my-sent-request.html'
+    model = models.Request
+
+    def get_queryset(self):
+        return self.model.objects.filter(
+            sender=self.request.user
+        )
+
+    def post(self, request):
+
+        request_id = request.POST.get('land_id')
+
+        if not request_id:
+            return redirect(
+                reverse('sent-request')
+            )
+
+        try:
+            get_request = self.model.objects.get(
+                id=request_id,
+                sender=request.user
+            )
+
+            # Payment is allowed only after owner accepts
+            if not get_request.offer_accept:
+                return redirect(
+                    reverse('sent-request')
+                )
+
+            # Do not process payment twice
+            if get_request.payment:
+                return redirect(
+                    reverse('sent-request')
+                )
+
+            # ---------------------------------------------
+            # PAYMENT CONFIRMED
+            # ---------------------------------------------
+            get_request.payment = True
+            get_request.save()
+
+            print("========== PAYMENT COMPLETED ==========")
+            print("Request ID:", get_request.id)
+            print("Buyer:", request.user.username)
+            print("Land ID:", get_request.land_id)
+            print("Amount:", get_request.amount)
+
+        except self.model.DoesNotExist:
+
+            print("Payment request not found or unauthorized.")
+
+        return redirect(
+            reverse('sent-request')
+        )
+# =========================================================
+# BLOCKCHAIN TEST
+# =========================================================
+
+def ind(request):
+
+    try:
+
+        a = property_detail(
+            "0xDc70A378e41643347C6a099C123D78566E846b54",
+            "0xC2091eE79de02dEF8039687e1511bfec15eec1d5",
+            1
+        )
+
+        return HttpResponse(a)
+
+    except Exception as e:
+
+        return HttpResponse(
+            f"Blockchain error: {e}"
+        )

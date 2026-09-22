@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environment
+venv/
+venv38/
+.env
+
+# Django
+db.sqlite3
+*.sqlite3
+
+# Uploaded/user-generated files
+media/
+
+# Build/package files
+build/
+dist/
+*.egg-info/
+
+# Local IDE/editor files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+
+# Logs
+*.log
+
+# Local/runtime files
+*.pid

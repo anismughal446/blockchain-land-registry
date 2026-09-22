@@ -1,0 +1,764 @@
+{% extends 'user/base.html' %}
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Pending Land Transfers
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <!-- MetaMask Connection Section -->
+            <div class="alert alert-light border mb-4">
+
+                <div class="d-flex align-items-center justify-content-between flex-wrap">
+
+                    <div>
+                        <strong>Seller Wallet</strong>
+                        <br>
+                        <small id="walletStatus" class="text-muted">
+                            MetaMask is not connected.
+                        </small>
+                    </div>
+
+                    <button
+                        type="button"
+                        id="connectMetaMaskBtn"
+                        class="btn btn-warning"
+                        onclick="connectMetaMask()"
+                    >
+                        🦊 Connect MetaMask
+                    </button>
+
+                </div>
+
+            </div>
+
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Land ID</th>
+                            <th>Land Address</th>
+                            <th>Buyer</th>
+                            <th>Buyer Wallet</th>
+                            <th>Payment</th>
+                            <th>Transfer</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for i in object_list %}
+
+                        <tr>
+
+                            <td>
+                                {{ forloop.counter }}
+                            </td>
+
+                            <td>
+                                {{ i.land.id }}
+                            </td>
+
+                            <td>
+                                {{ i.land.address }}
+                            </td>
+
+                            <td>
+                                {{ i.sender.username }}
+                            </td>
+
+                            <td>
+                                <small>
+                                    {{ i.sender.wallet }}
+                                </small>
+                            </td>
+
+                            <td>
+                                <span
+                                    class="badge bg-success"
+                                    style="color:white;"
+                                >
+                                    Payment Completed
+                                </span>
+                            </td>
+
+                            <td>
+
+                                <button
+                                    type="button"
+                                    class="btn btn-primary btn-sm"
+                                    onclick="startSellerTransfer({{ i.id }})"
+                                >
+                                    Transfer Ownership
+                                </button>
+
+                            </td>
+
+                        </tr>
+
+                        {% empty %}
+
+                        <tr>
+                            <td colspan="7" class="text-center">
+                                No pending land transfers.
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<script>
+
+/*
+ * =========================================================
+ * METAMASK CONNECTION
+ * =========================================================
+ */
+
+async function connectMetaMask() {
+
+    console.log("Connecting MetaMask...");
+
+
+    if (!window.ethereum) {
+
+        alert(
+            "MetaMask is not installed.\n\n" +
+            "Please install/enable MetaMask in your browser."
+        );
+
+        return;
+    }
+
+
+    try {
+
+        const accounts =
+            await window.ethereum.request({
+                method: "eth_requestAccounts"
+            });
+
+
+        if (!accounts || accounts.length === 0) {
+
+            alert(
+                "No MetaMask account was returned."
+            );
+
+            return;
+        }
+
+
+        const wallet = accounts[0];
+
+
+        document.getElementById(
+            "walletStatus"
+        ).innerHTML =
+            "Connected Wallet: <strong>" +
+            wallet +
+            "</strong>";
+
+
+        const button =
+            document.getElementById(
+                "connectMetaMaskBtn"
+            );
+
+
+        button.innerHTML =
+            "🦊 MetaMask Connected";
+
+        button.classList.remove(
+            "btn-warning"
+        );
+
+        button.classList.add(
+            "btn-success"
+        );
+
+
+        console.log(
+            "MetaMask connected:",
+            wallet
+        );
+
+
+        /*
+         * Check Ganache network
+         */
+
+        const chainId =
+            await window.ethereum.request({
+                method: "eth_chainId"
+            });
+
+
+        console.log(
+            "MetaMask Chain ID:",
+            chainId
+        );
+
+
+        if (parseInt(chainId, 16) !== 1337) {
+
+            document.getElementById(
+                "walletStatus"
+            ).innerHTML =
+                "<span class='text-danger'>" +
+                "Wrong network. Please select Ganache (Chain ID 1337)." +
+                "</span>";
+
+
+            alert(
+                "Wrong network.\n\n" +
+                "Please connect MetaMask to Ganache.\n\n" +
+                "Expected Chain ID: 1337"
+            );
+
+            return;
+        }
+
+
+        document.getElementById(
+            "walletStatus"
+        ).innerHTML =
+            "Connected Wallet: <strong>" +
+            wallet +
+            "</strong><br>" +
+            "<span class='text-success'>" +
+            "Ganache Network Connected (Chain ID 1337)" +
+            "</span>";
+
+    } catch (error) {
+
+        console.error(
+            "METAMASK CONNECTION ERROR:",
+            error
+        );
+
+
+        if (error.code === 4001) {
+
+            alert(
+                "MetaMask connection was rejected."
+            );
+
+            return;
+        }
+
+
+        alert(
+            "Could not connect MetaMask:\n\n" +
+            error.message
+        );
+
+    }
+
+}
+
+
+/*
+ * =========================================================
+ * SELLER LAND TRANSFER
+ * =========================================================
+ */
+
+async function startSellerTransfer(requestId) {
+
+    console.log("=================================");
+    console.log("SELLER LAND TRANSFER");
+    console.log("Request ID:", requestId);
+    console.log("=================================");
+
+
+    /*
+     * STEP 1
+     * Check MetaMask.
+     */
+
+    if (!window.ethereum) {
+
+        alert(
+            "MetaMask is not installed or is not available on this page."
+        );
+
+        return;
+    }
+
+
+    try {
+
+        /*
+         * STEP 2
+         * Ask Django for transfer information.
+         */
+
+        const prepareResponse = await fetch(
+            "{% url 'prepare-land-transfer' %}",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type":
+                        "application/x-www-form-urlencoded",
+
+                    "X-CSRFToken":
+                        "{{ csrf_token }}"
+                },
+
+                body:
+                    "request_id=" +
+                    encodeURIComponent(requestId)
+            }
+        );
+
+
+        const prepareData =
+            await prepareResponse.json();
+
+
+        console.log(
+            "Prepare response:",
+            prepareData
+        );
+
+
+        if (!prepareData.success) {
+
+            alert(
+                "Transfer preparation failed:\n\n" +
+                prepareData.error
+            );
+
+            return;
+        }
+
+
+        /*
+         * STEP 3
+         * Get currently connected MetaMask account.
+         *
+         * Because we now have a separate Connect button,
+         * we use eth_accounts first.
+         */
+
+        let accounts =
+            await window.ethereum.request({
+                method: "eth_accounts"
+            });
+
+
+        /*
+         * If MetaMask is not connected yet,
+         * ask user to connect.
+         */
+
+        if (!accounts || accounts.length === 0) {
+
+            accounts =
+                await window.ethereum.request({
+                    method: "eth_requestAccounts"
+                });
+
+        }
+
+
+        if (!accounts || accounts.length === 0) {
+
+            alert(
+                "Please connect the seller MetaMask wallet first."
+            );
+
+            return;
+        }
+
+
+        const sellerWallet =
+            accounts[0];
+
+
+        console.log(
+            "Connected seller wallet:",
+            sellerWallet
+        );
+
+
+        console.log(
+            "Expected seller wallet:",
+            prepareData.seller_wallet
+        );
+
+
+        /*
+         * STEP 4
+         * Make sure current MetaMask account
+         * belongs to the land owner.
+         */
+
+        if (
+            sellerWallet.toLowerCase() !==
+            prepareData.seller_wallet.toLowerCase()
+        ) {
+
+            alert(
+                "Wrong MetaMask account.\n\n" +
+
+                "Land owner:\n" +
+                prepareData.seller_wallet +
+
+                "\n\nConnected MetaMask:\n" +
+                sellerWallet +
+
+                "\n\nPlease switch MetaMask to the land owner's wallet."
+            );
+
+            return;
+        }
+
+
+        /*
+         * STEP 5
+         * Verify Ganache network.
+         */
+
+        const chainId =
+            await window.ethereum.request({
+                method: "eth_chainId"
+            });
+
+
+        console.log(
+            "Chain ID:",
+            chainId
+        );
+
+
+        if (parseInt(chainId, 16) !== 1337) {
+
+            alert(
+                "Wrong network.\n\n" +
+                "Please connect MetaMask to Ganache.\n\n" +
+                "Expected Chain ID: 1337"
+            );
+
+            return;
+        }
+
+
+        /*
+         * STEP 6
+         * Encode:
+         *
+         * transfer(uint256,address)
+         *
+         * Function selector:
+         * b7760c8f
+         */
+
+        const landIdHex =
+            BigInt(prepareData.land_id)
+                .toString(16)
+                .padStart(64, "0");
+
+
+        const buyerAddress =
+            prepareData.buyer_wallet
+                .replace(/^0x/, "")
+                .toLowerCase()
+                .padStart(64, "0");
+
+
+        const transferData =
+            "0x" +
+            "b7760c8f" +
+            landIdHex +
+            buyerAddress;
+
+
+        console.log(
+            "Transfer calldata:",
+            transferData
+        );
+
+
+        /*
+         * STEP 7
+         * Seller signs transaction in MetaMask.
+         */
+
+        const txHash =
+            await window.ethereum.request({
+
+                method:
+                    "eth_sendTransaction",
+
+                params: [
+                    {
+                        from:
+                            sellerWallet,
+
+                        to:
+                            prepareData.contract_address,
+
+                        data:
+                            transferData,
+
+                        value:
+                            "0x0"
+                    }
+                ]
+
+            });
+
+
+        console.log(
+            "Transfer TX:",
+            txHash
+        );
+
+
+        /*
+         * STEP 8
+         * Django verifies blockchain transaction.
+         */
+
+        const verifyResponse =
+            await fetch(
+                "{% url 'verify-land-transfer' %}",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/x-www-form-urlencoded",
+
+                        "X-CSRFToken":
+                            "{{ csrf_token }}"
+                    },
+
+                    body:
+                        "request_id=" +
+                        encodeURIComponent(requestId) +
+
+                        "&tx_hash=" +
+                        encodeURIComponent(txHash)
+                }
+            );
+
+
+        const verifyData =
+            await verifyResponse.json();
+
+
+        console.log(
+            "Verification:",
+            verifyData
+        );
+
+
+        /*
+         * STEP 9
+         * Final result.
+         */
+
+        if (verifyData.success) {
+
+            alert(
+                "LAND OWNERSHIP TRANSFER SUCCESSFUL!\n\n" +
+
+                "Land ID: " +
+                prepareData.land_id +
+
+                "\n\nNew Owner:\n" +
+                prepareData.buyer_wallet +
+
+                "\n\nTransaction:\n" +
+                txHash
+            );
+
+
+            window.location.reload();
+
+        } else {
+
+            alert(
+                "Blockchain transaction was submitted, " +
+                "but verification failed.\n\n" +
+
+                verifyData.error
+            );
+
+        }
+
+
+    } catch (error) {
+
+        console.error(
+            "SELLER TRANSFER ERROR:",
+            error
+        );
+
+
+        if (error.code === 4001) {
+
+            alert(
+                "Transaction was rejected in MetaMask."
+            );
+
+            return;
+        }
+
+
+        alert(
+            "Transfer failed:\n\n" +
+            error.message
+        );
+
+    }
+
+}
+
+
+/*
+ * =========================================================
+ * AUTO-DETECT ALREADY CONNECTED METAMASK
+ * =========================================================
+ */
+
+async function checkMetaMaskConnection() {
+
+    if (!window.ethereum) {
+
+        return;
+    }
+
+
+    try {
+
+        const accounts =
+            await window.ethereum.request({
+                method: "eth_accounts"
+            });
+
+
+        if (accounts && accounts.length > 0) {
+
+            const wallet = accounts[0];
+
+
+            document.getElementById(
+                "walletStatus"
+            ).innerHTML =
+                "Connected Wallet: <strong>" +
+                wallet +
+                "</strong>";
+
+
+            const button =
+                document.getElementById(
+                    "connectMetaMaskBtn"
+                );
+
+
+            button.innerHTML =
+                "🦊 MetaMask Connected";
+
+            button.classList.remove(
+                "btn-warning"
+            );
+
+            button.classList.add(
+                "btn-success"
+            );
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            "MetaMask detection error:",
+            error
+        );
+
+    }
+
+}
+
+
+/*
+ * Detect account changes
+ */
+
+if (window.ethereum) {
+
+    window.ethereum.on(
+        "accountsChanged",
+        function(accounts) {
+
+            if (
+                accounts &&
+                accounts.length > 0
+            ) {
+
+                document.getElementById(
+                    "walletStatus"
+                ).innerHTML =
+                    "Connected Wallet: <strong>" +
+                    accounts[0] +
+                    "</strong>";
+
+            } else {
+
+                document.getElementById(
+                    "walletStatus"
+                ).innerHTML =
+                    "MetaMask is not connected.";
+
+            }
+
+        }
+    );
+
+}
+
+
+/*
+ * Run when page loads
+ */
+
+document.addEventListener(
+    "DOMContentLoaded",
+    function() {
+
+        checkMetaMaskConnection();
+
+    }
+);
+
+</script>
+
+{% endblock %}

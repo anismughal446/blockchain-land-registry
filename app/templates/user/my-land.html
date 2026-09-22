@@ -1,0 +1,51 @@
+{% extends 'user/base.html' %}
+{% block content %}
+{% load static %}
+<!-- Content Wrapper -->
+<div id="content-wrapper" class="d-flex flex-column">
+
+    <!-- Main Content -->
+    <div id="content">
+
+        <!-- Topbar -->
+        <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
+            <h1 class="h3 mb-0 text-gray-800" style="text-align: center;">Dashboard</h1>
+        </nav>
+        <!-- End of Topbar -->
+
+        <!-- Begin Page Content -->
+        <div class="container-fluid" style="background-color: white;">
+
+            <!-- Content Row -->
+            <div class="row" >
+                {% for i in object_list %}
+                <!-- Earnings (Monthly) Card Example -->
+                <div class="col-xl-4 col-md-6 mb-4">
+                    <div class="container mt-3">
+                        <div class="card" style="width:400px">
+                          <img class="card-img-top" src="{% static 'assets/landimg.jpg' %}" alt="Card image" style="width:100%">
+                          <div class="card-body">
+                            <h6 class="card-title">{% if i.verfy %}Verified{% endif %}</h6>
+                            <h3 style="color:black">{{i.area}}Sq.Ft</h3>
+                            <p class="card-text">{{i.address}}</p>
+                            <p>Price: {{i.price}}</p>
+                            <p>On Sale: {{i.for_sell}}</p>
+                            {% if i.for_sell %}
+                            <a href="{% url 'my-land' %}?q={{i.id}}&s=0" class="btn btn-primary">Remove from sale</a>
+                            {% else %}
+                            <a href="{% url 'my-land' %}?q={{i.id}}&s=1" class="btn btn-primary">Add on sale</a>
+                            {% endif %}
+                          </div>
+                        </div>
+                        <br>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+        </div>
+        <!-- /.container-fluid -->
+    </div>
+    <!-- End of Main Content -->
+
+    {% endblock %}

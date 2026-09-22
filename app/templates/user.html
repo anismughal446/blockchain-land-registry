@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block content %}
+{% load static %}
+  <div class="container">
+    <div class="row">
+      <div class="col-sm-12" style="margin-top: 20px;margin-left: 250px;">
+        <img src="{% static 'assets/auth.svg' %}" class="rounded" alt="Cinque Terre" height="350" style="margin-left: 80px;">
+        <p style="margin-left: 200px;">You can entert private key of your wallet</p>
+        <div class="col-sm-6 d-flex justify-content-center form-floating mb-3 mt-3">
+            <input type="text" class="form-control" id="email" placeholder="Enter Your PrivateKey" name="private_key">
+            <label for="email">Enter Your PrivateKey</label>
+        </div>
+        <button type="button" class="btn btn-info" style="margin-left: 250px;color: white">Continue</button>
+      </div>
+    </div>
+  </div>
+{% endblock %}

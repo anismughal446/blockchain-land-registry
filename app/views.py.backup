@@ -1,0 +1,267 @@
+import json
+from web3 import Web3
+from django.shortcuts import render
+from django.views.generic.base import TemplateView
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth import authenticate, login
+from django.core.exceptions import ValidationError
+from django.http import HttpResponse
+from django.contrib import messages
+from django.shortcuts import render, redirect, reverse
+from app import models
+from django.contrib.auth.hashers import make_password
+from django.views.generic.edit import CreateView
+from django.views.generic import ListView
+from django.urls import reverse_lazy
+from django.contrib.auth.hashers import make_password
+from .utils import web3_is_connected,deploy,upload_property,property_detail, verify_wallet_address, transfer_property
+from django.views.generic import CreateView, ListView
+from .forms import SignUpForm
+from .models import User
+# Create your views here.
+
+
+class Home(TemplateView):
+    template_name = 'index.html'
+    
+
+def login(request):
+    return render(request, 'login.html')
+
+
+class Register(CreateView):
+    form_class = SignUpForm
+    success_url = reverse_lazy('login')
+    template_name = "register.html"
+    
+    def get_context_data(self, **kwargs):
+        data = super().get_context_data(**kwargs)
+        data['web3'] = True
+        return data
+        
+
+
+class Transaction(TemplateView):
+    template_name = 'transaction.html'
+
+    def get_context_data(self, **kwargs):
+        context = super(Transaction, self).get_context_data(**kwargs)
+        context['transaction'] = models.Property.objects.filter(user_id=self.request.user.id)
+        return context
+
+
+class TransferContract(TemplateView):
+    template_name = 'transfer_contract.html'
+
+
+class NewContract(TemplateView):
+    template_name = 'add.html'
+    def get_context_data(self, **kwargs):
+        context = super(NewContract, self).get_context_data(**kwargs)
+        # context['is_connected'] = w3.isConnected()
+        return context
+
+    def post(self, request):
+        account = request.POST.get('account')
+        private_key = request.POST.get('p_key')
+        value = request.POST.get('value')
+        gas = request.POST.get('gas')
+        gas_price = request.POST.get('gas_price')
+        try:
+            # w3 = Web3(provider)
+            my = models.Property(user_id=self.request.user.id, account=account, private_key=private_key, value=value,
+                                 gas=gas, gas_price=gas_price)
+            my.save()
+        except Exception as e:
+            return render(self.request, 'new_contract.html', {'msg': "error while creating property"})
+        return redirect(reverse('home'))
+
+class Dashboard(TemplateView):
+    template_name = 'dash/index.html'
+    
+class VerifyUser(ListView):
+    model= models.User
+    template_name = 'dash/verify-user.html'
+    
+    def get_queryset(self):
+        return self.model.objects.filter(is_superuser=False)
+    
+    def get(self, request, *args, **kwargs):
+        query = self.request.GET.get('q')
+        self.model.objects.filter(id=query).update(is_active=True)
+        redirect(reverse('verify-user'))
+        return super(VerifyUser, self).get(request, *args, **kwargs)
+    
+class LandTransferHistory(ListView):
+    model= models.Request
+    template_name = 'dash/land-transfer-history.html'
+import random
+class VerifyLand(ListView):
+    model= models.Land
+    template_name = 'dash/verify-land.html'
+    
+    def post(self, request, *args, **kwargs):
+        query = self.request.POST["user"]
+        
+        land = self.model.objects.get(id=query)
+        user = User.objects.get(id=land.user.id)
+        
+        # contract_creation = ""
+        # if user.wallet:
+        #     contract_creation = deploy(user.wallet)
+        land.verfy = True
+        land.contract_id = random.randint(10000,99999)
+        land.save()
+        # upload_property(user.wallet,contract_creation, user.private,land.id,land.address)
+        redirect(reverse('verify-land'))
+        return super(VerifyLand, self).get(request, *args, **kwargs)
+    
+        
+    
+class LandTransfer(ListView):
+    template_name = 'dash/land-transfer.html'
+    model = models.Request
+    
+    def get_queryset(self):
+        return self.model.objects.filter(payment=True,inspector_approval=False)
+    
+    def post(self, request, *args, **kwargs):
+        request_id = self.request.POST["land_id"]
+        get_request = self.model.objects.get(id=request_id)
+        get_land = models.Land.objects.get(id=get_request.land_id)
+        try:
+            print(f"a{get_land.user.wallet}")
+            # transfer_property(get_land.user.wallet,get_land.contract_id,get_land.user.private,get_request.sender.wallet,get_land.id)
+            get_land2 = models.Land.objects.filter(id=get_request.land_id)
+            get_land2.update(user_id=get_request.sender_id)
+            get_request.inspector_approval = True
+            get_request.save()
+            redirect(reverse('land-transfer'))
+        except Exception as e:
+            print("***",e)
+        
+        return super(LandTransfer, self).get(request, *args, **kwargs)
+    
+class UserDashboard(TemplateView):
+    template_name = 'user/index.html'
+    
+class UserAddLand(TemplateView):
+    template_name = 'user/add-land.html'
+    
+    def post(self, request):
+        area = request.POST.get('area')
+        address = request.POST.get('address')
+        price = request.POST.get('price')
+        survey = request.POST.get('survey')
+        document = request.FILES.get('document')
+        
+        try:
+            # w3 = Web3(provider)
+            my = models.Land(user_id=self.request.user.id, area=area,address=address,price=price,survey_no=survey,document=document)
+            my.save()
+        except Exception as e:
+            return render(self.request, 'user/add-land.html', {'msg': "error while creating property"})
+        return redirect(reverse('my-land'))
+    
+class UserMyLand(ListView):
+    template_name = 'user/my-land.html'
+    model= models.Land
+    
+    def get_queryset(self):
+        return self.model.objects.filter(user_id=self.request.user.id,verfy=True)
+    
+    def get(self, request, *args, **kwargs):
+        query = self.request.GET.get('q')
+        status = self.request.GET.get('s')
+        if status == "0":
+            self.model.objects.filter(id=query).update(for_sell=False)
+            redirect(reverse('my-land'))
+        if status == "1":
+            self.model.objects.filter(id=query).update(for_sell=True)
+            redirect(reverse('my-land'))
+        return super(UserMyLand, self).get(request, *args, **kwargs)
+    
+class UserLandGallery(ListView):
+    template_name = 'user/land-gellery.html'
+    model = models.Land
+    
+    def get_queryset(self):
+        return self.model.objects.filter(verfy=True,for_sell=True).exclude(user=self.request.user)
+    
+    def post(self, request):
+        land = request.POST.get('land_id')
+        amount = request.POST.get('amount')
+        get_land = self.model.objects.get(id=land)
+        # provider = Web3.HTTPProvider('HTTP://127.0.0.1:7545')
+        # w3 = Web3(provider)
+        # w3.isConnected()
+        # buyer_dealer_txn = {
+
+        # 'from': self.request.user.wallet,
+
+        # 'to': get_land.user.wallet,
+
+        # 'value': w3.toWei(5, 'ether'),
+
+        # 'gas': 90000,
+
+        # 'gasPrice': 18000000000,
+
+        # 'nonce': 0,
+
+        # 'chainId': 2022
+
+        # }
+        # buyer_priv_key = self.request.user.private
+
+        # signed_txn = w3.eth.account.signTransaction(buyer_dealer_txn, buyer_priv_key)
+        # txn = w3.eth.sendRawTransaction(signed_txn.rawTransaction)
+        # txn_json = json.loads(w3.toJSON(w3.eth.getTransaction(txn)))
+        # print("*****",txn_json)
+        models.Request.objects.create(sender=self.request.user,land_id=land,amount=amount)
+        return redirect(reverse('land-gellery'))
+        
+    
+    
+class UserReceivedRequest(ListView):
+    template_name = 'user/my-received-request.html'
+    model = models.Request
+    
+    def get_queryset(self):
+        return self.model.objects.filter(land__user=self.request.user,status=False)
+    
+    def get(self, request, *args, **kwargs):
+        query_a = self.request.GET.get('a')
+        query_r = self.request.GET.get('r')
+        if query_a:
+            self.model.objects.filter(id=query_a).update(offer_accept=True,status=True)
+            redirect(reverse('received-request'))
+        if query_r:
+            self.model.objects.filter(id=query_r).update(offer_reject=True,status=True)
+            redirect(reverse('received-request'))
+        return super(UserReceivedRequest, self).get(request, *args, **kwargs)
+    
+class UserSentRequest(ListView):
+    template_name = 'user/my-sent-request.html'
+    model = models.Request
+    
+    def get_queryset(self):
+        return self.model.objects.filter(sender=self.request.user)
+    
+    def post(self, request):
+        land = request.POST.get('land_id')
+        amount = request.POST.get('amount')
+        wallet = request.POST.get('wallet')
+        
+        # provider = Web3.HTTPProvider('HTTP://127.0.0.1:7545')
+        # w3 = Web3(provider)
+        # w3.isConnected()
+        # balance = w3.fromWei(w3.eth.getBalance(request.user.wallet), 'ether')
+        self.model.objects.filter(id=land).update(payment=True,status=True)
+        # return HttpResponse(balance)
+        return redirect(reverse('sent-request'))
+    
+def ind(request):
+    a = property_detail("0xDc70A378e41643347C6a099C123D78566E846b54","0xe02178c1e1C2DB61055Cd9Ac9826F4A4Cc685183",1)
+    # a = transfer_property("0x52e83e7eaA7e4414B2ef29a5A0Bd3dd023fb8c86","0xe02178c1e1C2DB61055Cd9Ac9826F4A4Cc685183","29124a5b1389215a9aa89824dcf32a4a4f858d404d96c73fb4347b02502c5b44","0xDc70A378e41643347C6a099C123D78566E846b54",1)
+    return HttpResponse(a)
