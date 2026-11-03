@@ -570,6 +570,29 @@
                         </small>
                     </div>
 
+                    <div class="form-group property-field">
+                        <label for="property-area-name">Locality (for FBR valuation)</label>
+                        <select name="area_name" id="property-area-name" class="form-control">
+                            <option value="">Other / not listed</option>
+                            <option>Saddar</option>
+                            <option>Chaklala Scheme III</option>
+                            <option>Bahria Town Phase 4</option>
+                            <option>Satellite Town</option>
+                            <option>Westridge</option>
+                            <option>Adiala Road</option>
+                        </select>
+                        <small class="form-text">Used to look up the FBR valuation rate.</small>
+                    </div>
+
+                    <div class="form-group property-field">
+                        <label for="property-type">Property type</label>
+                        <select name="property_type" id="property-type" class="form-control">
+                            <option value="residential">Residential</option>
+                            <option value="commercial">Commercial</option>
+                            <option value="agricultural">Agricultural</option>
+                        </select>
+                    </div>
+
                     <div class="form-group property-field property-field-full">
                         <label for="property-survey">Survey / plot / khasra reference</label>
                         <input type="text" name="survey" class="form-control"

@@ -6,6 +6,7 @@ from django.utils import timezone
 from app import models
 
 TWO = Decimal("0.01")
+SQFT_PER_MARLA = Decimal("272.25")  # Land.area is stored in square feet
 
 
 def _money(value):
@@ -96,7 +97,7 @@ def guess_area_name(address):
 def assess_request(land_request):
     """Create (or return) the TaxAssessment for a purchase request.
 
-    Land.area is treated as marla. If no valuation rate matches, FBR value
+    Land.area is in square feet and converted to marla. If no valuation rate matches, FBR value
     is 0 and tax is charged on the declared amount only.
     """
     existing = models.TaxAssessment.objects.filter(request=land_request).first()
@@ -111,7 +112,8 @@ def assess_request(land_request):
     area_name = land.area_name or guess_area_name(land.address)
     fbr_value = Decimal("0.00")
     if area_name:
-        fbr_value, _ = lookup_fbr_value(area_name, land.area, land.property_type)
+        marla = Decimal(land.area) / SQFT_PER_MARLA
+        fbr_value, _ = lookup_fbr_value(area_name, marla, land.property_type)
 
     result = calculate_property_tax(land_request.amount, fbr_value, config)
     return models.TaxAssessment.objects.create(
