@@ -1595,6 +1595,10 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
         price_raw = (request.POST.get("price") or "").strip()
         address = (request.POST.get("address") or "").strip()
         survey = (request.POST.get("survey") or "").strip()
+        area_name = (request.POST.get("area_name") or "").strip()[:150]
+        property_type = (request.POST.get("property_type") or "residential").strip()
+        if property_type not in ("residential", "commercial", "agricultural"):
+            property_type = "residential"
         document = request.FILES.get("document")
 
         form_values = {
@@ -1694,6 +1698,8 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
                 address=address,
                 price=price,
                 survey_no=survey,
+                area_name=area_name,
+                property_type=property_type,
                 document=document,
             )
             land.save()
