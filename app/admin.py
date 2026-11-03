@@ -8,7 +8,26 @@ admin.site.register(models.User)
 @admin.register(models.Land)
 class LandAdmin(admin.ModelAdmin):
     list_display = ('id','user',"survey_no", 'verfy', 'for_sell', 'contract_id')
-    # list_filter = ('account', 'value', 'status')
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.verfy:
+            return (
+                "user",
+                "area",
+                "address",
+                "price",
+                "survey_no",
+                "verfy",
+                "for_sell",
+                "document",
+                "contract_id",
+            )
+        return ()
+
+    def has_delete_permission(self, request, obj=None):
+        if obj and obj.verfy:
+            return False
+        return super().has_delete_permission(request, obj)
     # fieldsets = (
     #         (None, {
     #             'fields': ('user', 'account', 'private_key')
@@ -21,4 +40,307 @@ class LandAdmin(admin.ModelAdmin):
 admin.site.register(models.Transfer)
 admin.site.register(models.Request)
 # admin.site.register(models.Land)
+
+
+
+# ============================================================
+# GOVERNMENT LAND RECORD ADMIN
+# ============================================================
+
+@admin.register(models.OfficialLandRecord)
+class OfficialLandRecordAdmin(admin.ModelAdmin):
+    list_display = (
+        "official_record_no",
+        "land",
+        "khasra_no",
+        "khata_no",
+        "district",
+        "status",
+        "government_verified",
+    )
+
+    list_filter = (
+        "status",
+        "government_verified",
+        "province",
+        "district",
+    )
+
+    search_fields = (
+        "official_record_no",
+        "khasra_no",
+        "khata_no",
+        "khatoni_no",
+        "mouza",
+        "district",
+        "land__address",
+        "land__survey_no",
+        "land__user__username",
+        "land__user__cnic",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(models.FardRequest)
+class FardRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "request_no",
+        "applicant",
+        "land",
+        "purpose",
+        "status",
+        "created_at",
+        "reviewed_at",
+    )
+
+    list_filter = (
+        "status",
+        "created_at",
+    )
+
+    search_fields = (
+        "request_no",
+        "applicant__username",
+        "applicant__cnic",
+        "land__address",
+        "land__survey_no",
+    )
+
+
+@admin.register(models.Fard)
+class FardAdmin(admin.ModelAdmin):
+    list_display = (
+        "fard_no",
+        "owner",
+        "land",
+        "issue_date",
+        "is_verified",
+    )
+
+    list_filter = (
+        "is_verified",
+        "issue_date",
+    )
+
+    search_fields = (
+        "fard_no",
+        "owner__username",
+        "owner__cnic",
+        "land__address",
+        "land__survey_no",
+    )
+
+# ============================================================
+# FARD AUDIT LOG - READ ONLY
+# ============================================================
+
+@admin.register(models.FardAuditLog)
+class FardAuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "fard",
+        "action",
+        "performed_by",
+        "created_at",
+        "blockchain_tx_hash",
+    )
+
+    list_filter = (
+        "action",
+        "created_at",
+    )
+
+    search_fields = (
+        "fard__fard_no",
+        "performed_by__username",
+        "blockchain_tx_hash",
+        "document_hash",
+        "reason",
+    )
+
+    readonly_fields = (
+        "fard",
+        "action",
+        "performed_by",
+        "reason",
+        "blockchain_tx_hash",
+        "document_hash",
+        "notes",
+        "created_at",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+@admin.register(models.GovernmentLandParcel)
+class GovernmentLandParcelAdmin(admin.ModelAdmin):
+    list_display = (
+        "official_parcel_no",
+        "administrative_area",
+        "khasra_no",
+        "khata_no",
+        "khatoni_no",
+        "status",
+        "government_verified",
+    )
+
+    list_filter = (
+        "status",
+        "government_verified",
+        "administrative_area__area_type",
+    )
+
+    search_fields = (
+        "official_parcel_no",
+        "khasra_no",
+        "khata_no",
+        "khatoni_no",
+        "administrative_area__name",
+        "administrative_area__code",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(models.GovernmentParcelOwnership)
+class GovernmentParcelOwnershipAdmin(admin.ModelAdmin):
+    list_display = (
+        "parcel",
+        "owner_name",
+        "owner_cnic",
+        "ownership_type",
+        "share_percentage",
+        "is_current",
+        "government_verified",
+    )
+
+    list_filter = (
+        "ownership_type",
+        "is_current",
+        "government_verified",
+    )
+
+    search_fields = (
+        "parcel__official_parcel_no",
+        "parcel__khasra_no",
+        "parcel__khata_no",
+        "owner_name",
+        "owner_cnic",
+        "user__username",
+        "user__cnic",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(models.GovernmentParcelAuditLog)
+class GovernmentParcelAuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "parcel",
+        "action",
+        "performed_by",
+        "created_at",
+        "blockchain_tx_hash",
+    )
+
+    list_filter = ("action", "created_at")
+
+    search_fields = (
+        "parcel__official_parcel_no",
+        "parcel__khasra_no",
+        "performed_by__username",
+        "blockchain_tx_hash",
+        "reason",
+    )
+
+    readonly_fields = (
+        "parcel",
+        "action",
+        "performed_by",
+        "reason",
+        "blockchain_tx_hash",
+        "notes",
+        "created_at",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+@admin.register(models.OfficialLandRecordAuditLog)
+class OfficialLandRecordAuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "record",
+        "action",
+        "performed_by",
+        "created_at",
+        "source_reference",
+    )
+
+    list_filter = ("action", "created_at")
+
+    search_fields = (
+        "record__official_record_no",
+        "performed_by__username",
+        "source_reference",
+        "reason",
+    )
+
+    readonly_fields = (
+        "record",
+        "action",
+        "performed_by",
+        "reason",
+        "previous_status",
+        "new_status",
+        "source_reference",
+        "evidence_sha256",
+        "created_at",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 

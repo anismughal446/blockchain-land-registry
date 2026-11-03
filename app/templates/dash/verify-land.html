@@ -3,7 +3,7 @@
 {% load static %}
 
 <!-- Content Wrapper -->
-<div id="content-wrapper" class="d-flex flex-column">
+<div id="content-wrapper" class="d-flex flex-column verify-land-page">
 
     <!-- Main Content -->
     <div id="content">
@@ -36,9 +36,9 @@
         <div class="container-fluid">
 
             <!-- DataTables Example -->
-            <div class="card shadow mb-4">
+            <div class="card shadow mb-4 verify-land-card">
 
-                <div class="card-header py-3">
+                <div class="card-header py-3 verify-land-card-header">
                     <h6 class="m-0 font-weight-bold text-primary">
                         Land Verification
                     </h6>
@@ -48,7 +48,7 @@
 
                     <div class="table-responsive">
 
-                        <table class="table table-bordered"
+                        <table class="table table-bordered verify-land-table"
                                id="dataTable"
                                width="100%"
                                cellspacing="0">
@@ -98,7 +98,7 @@
 
                                     <td>
                                         {% if i.document %}
-                                            <a href="{{ i.document.url }}">
+                                            <a class="verify-land-document" href="{{ i.document.url }}" target="_blank" rel="noopener">
                                                 Document
                                             </a>
                                         {% else %}
@@ -110,7 +110,7 @@
 
                                         {% if i.verfy %}
 
-                                            <span class="badge bg-info"
+                                            <span class="badge bg-info verify-land-status"
                                                   style="color:white;">
                                                 Verified
                                             </span>
@@ -119,7 +119,7 @@
 
                                             <button
                                                 type="button"
-                                                class="badge bg-primary"
+                                                class="badge bg-primary verify-land-action"
                                                 onclick="verifyLandWithMetaMask({{ i.id }})"
                                             >
                                                 Verify
@@ -135,7 +135,7 @@
 
                                 <tr>
                                     <td colspan="8"
-                                        class="text-center">
+                                        class="text-center verify-land-empty">
                                         No lands available for verification.
                                     </td>
                                 </tr>
@@ -160,6 +160,176 @@
 
 </div>
 <!-- End of Content Wrapper -->
+
+
+
+<style>
+/* VERIFY LAND — GUI POLISH */
+.verify-land-page {
+    min-width: 0;
+}
+
+.verify-land-page .topbar {
+    min-height: 76px;
+    padding: 1rem 1.5rem;
+    border-left: 4px solid #4e73df;
+}
+
+.verify-land-page .topbar h1 {
+    font-weight: 700;
+    letter-spacing: -.35px;
+}
+
+.verify-land-card {
+    overflow: hidden;
+    border: 1px solid #e7ebf3;
+    border-radius: 14px;
+}
+
+.verify-land-card-header {
+    padding: 1.1rem 1.35rem !important;
+    background: #f8faff;
+    border-bottom: 1px solid #e7ebf3;
+}
+
+.verify-land-card-header h6 {
+    font-size: .98rem;
+    font-weight: 700;
+}
+
+.verify-land-card .card-body {
+    padding: 1.35rem;
+}
+
+.verify-land-table {
+    min-width: 900px;
+    margin-bottom: 0;
+    color: #344054;
+    vertical-align: middle;
+}
+
+.verify-land-table thead th {
+    padding: 13px 12px;
+    background: #f3f6fc;
+    color: #344767;
+    border-bottom: 2px solid #dfe5ef;
+    font-size: .78rem;
+    font-weight: 800;
+    letter-spacing: .035em;
+    white-space: nowrap;
+}
+
+.verify-land-table tbody td {
+    padding: 13px 12px;
+    border-color: #edf0f5;
+    font-size: .88rem;
+    vertical-align: middle;
+}
+
+.verify-land-table tbody tr {
+    transition: background-color .18s ease;
+}
+
+.verify-land-table tbody tr:hover {
+    background: #f8faff;
+}
+
+.verify-land-status {
+    display: inline-block;
+    padding: 7px 11px;
+    border-radius: 20px;
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+.verify-land-action {
+    padding: 8px 15px;
+    border: 0;
+    border-radius: 7px;
+    font-size: .8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.verify-land-action:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(78, 115, 223, .22);
+}
+
+.verify-land-document {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid #dce5fb;
+    border-radius: 7px;
+    background: #f5f8ff;
+    color: #3159a8;
+    font-size: .8rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.verify-land-document::before {
+    content: "\\f15c";
+    font-family: "Font Awesome 5 Free";
+    font-weight: 900;
+}
+
+.verify-land-document:hover {
+    background: #eaf0ff;
+    color: #23458c;
+    text-decoration: none;
+}
+
+.verify-land-empty {
+    padding: 35px 15px !important;
+    color: #667085;
+    font-size: .92rem;
+}
+
+.verify-land-page button:focus-visible,
+.verify-land-page a:focus-visible {
+    outline: 3px solid rgba(78, 115, 223, .4);
+    outline-offset: 3px;
+}
+
+@media (max-width: 767.98px) {
+    .verify-land-page .topbar {
+        min-height: 64px;
+        margin-bottom: 1rem !important;
+        padding: .8rem 1rem;
+    }
+
+    .verify-land-page .topbar h1 {
+        font-size: 1.15rem;
+    }
+
+    .verify-land-page .container-fluid {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .verify-land-card .card-body {
+        padding: .8rem;
+    }
+
+    .verify-land-card-header {
+        padding: .9rem 1rem !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .verify-land-page *,
+    .verify-land-page *::before,
+    .verify-land-page *::after {
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+</style>
 
 
 <script>

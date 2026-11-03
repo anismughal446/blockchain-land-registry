@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register Court Case</title>
+<style>
+body{font:16px Arial,sans-serif;background:#f3f6fa;margin:0;color:#172033}
+main{max-width:850px;margin:32px auto;padding:24px;background:white;border-radius:12px}
+h1{margin-top:0}label{display:block;font-weight:600;margin-top:15px}
+input,select,textarea{box-sizing:border-box;width:100%;padding:10px;margin-top:6px;border:1px solid #bcc6d3;border-radius:6px}
+button,a.btn{display:inline-block;margin-top:20px;padding:11px 16px;background:#155e75;color:white;border:0;border-radius:6px;text-decoration:none;cursor:pointer}
+.error{background:#fff1f0;border:1px solid #d33;padding:10px;margin:8px 0}
+.note{background:#eef6ff;padding:12px;border-radius:6px}
+</style></head><body><main>
+<h1>Register Court Case</h1>
+<p class="note">Register only against an officially mapped land record or parcel within your assigned jurisdiction. This form does not itself verify a court order.</p>
+{% for error in errors %}<div class="error">{{ error }}</div>{% endfor %}
+<form method="post">{% csrf_token %}
+<label>Case number *</label><input name="case_number" required value="{{ form_data.case_number|default:'' }}">
+<label>Court name *</label><input name="court_name" required value="{{ form_data.court_name|default:'' }}">
+<label>Case type *</label><select name="case_type" required><option value="">Select type</option>
+{% for value,label in case_types %}<option value="{{ value }}" {% if form_data.case_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<label>Official case/source reference *</label><input name="source_reference" required value="{{ form_data.source_reference|default:'' }}">
+<label>Filed date</label><input type="date" name="filed_date" value="{{ form_data.filed_date|default:'' }}">
+<label>Mapped land record (select this OR a parcel)</label><select name="land_id"><option value="">— None —</option>
+{% for land in land_records %}<option value="{{ land.pk }}" {% if form_data.land_id == land.pk|stringformat:'s' %}selected{% endif %}>Land #{{ land.pk }} — {{ land.survey_no|default:land.address|default:'Record' }}</option>{% endfor %}
+</select>
+<label>Government parcel (select this OR a land record)</label><select name="parcel_id"><option value="">— None —</option>
+{% for parcel in parcels %}<option value="{{ parcel.pk }}" {% if form_data.parcel_id == parcel.pk|stringformat:'s' %}selected{% endif %}>Parcel #{{ parcel.pk }} — {{ parcel }}</option>{% endfor %}
+</select>
+<label>Order summary</label><textarea name="order_summary" rows="3">{{ form_data.order_summary|default:'' }}</textarea>
+<label>Notes</label><textarea name="notes" rows="3">{{ form_data.notes|default:'' }}</textarea>
+<button type="submit">Register Case</button>
+<a class="btn" href="{% url 'government-court-cases' %}">Cancel</a>
+</form></main></body></html>

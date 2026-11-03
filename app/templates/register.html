@@ -17,6 +17,43 @@
 
     <link href="{% static 'dash/css/sb-admin-2.min.css' %}" rel="stylesheet">
 
+
+<style>
+body.bg-gradient-primary {
+  background: linear-gradient(135deg, #173b70 0%, #315fa4 55%, #557fc0 100%);
+  min-height: 100vh;
+}
+.portal-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.portal-info-card {
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 3px;
+  border: 1px solid #e2e8f1;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+}
+.portal-info-card.citizen-card {
+  background: #edf4ff;
+  border-color: #4e73df;
+}
+.portal-info-icon { color: #4e73df; font-size: 1.1rem; }
+.portal-info-title { color: #344563; font-size: .68rem; font-weight: 800; line-height: 1.15; }
+.portal-info-desc { color: #778197; font-size: .61rem; line-height: 1.15; }
+@media (max-width: 380px) {
+  .portal-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+
 </head>
 
 <body class="bg-gradient-primary">
@@ -51,7 +88,69 @@
 
                             </div>
 
-                            <form method="post" id="registerForm">
+                            
+
+<div id="portal-guide" class="portal-guide mb-4">
+  <div class="text-center mb-3">
+    <h2 class="h6 font-weight-bold text-gray-800 mb-1">Explore the Portals</h2>
+    <p class="small text-muted mb-0">Choose the portal relevant to your role.</p>
+  </div>
+  <div id="portal-info-grid" class="portal-info-grid">
+    <div class="portal-info-card citizen-card">
+      <span class="portal-info-icon"><i class="fas fa-user"></i></span>
+      <span class="portal-info-title">Citizen</span>
+      <span class="portal-info-desc">Public land services</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-map-marked-alt"></i></span>
+      <span class="portal-info-title">Patwari</span>
+      <span class="portal-info-desc">Field records</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-clipboard-check"></i></span>
+      <span class="portal-info-title">Kanungo</span>
+      <span class="portal-info-desc">Record review</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-landmark"></i></span>
+      <span class="portal-info-title">Tehsildar</span>
+      <span class="portal-info-desc">Case review</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-building"></i></span>
+      <span class="portal-info-title">Govt Officer</span>
+      <span class="portal-info-desc">Official records</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-file-signature"></i></span>
+      <span class="portal-info-title">Land Registrar</span>
+      <span class="portal-info-desc">Registration</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-file-alt"></i></span>
+      <span class="portal-info-title">Fard Officer</span>
+      <span class="portal-info-desc">Fard requests</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-search"></i></span>
+      <span class="portal-info-title">Auditor</span>
+      <span class="portal-info-desc">Audit access</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-user-shield"></i></span>
+      <span class="portal-info-title">System Admin</span>
+      <span class="portal-info-desc">Superuser only</span>
+    </div>
+  </div>
+  <p class="small text-muted mt-3 mb-0">
+    <i class="fas fa-lock mr-1"></i>
+    Public registration is for citizens only. Government roles and system administration require authorized accounts.
+  </p>
+</div>
+
+
+
+<form method="post" id="registerForm">
 
                                 {% csrf_token %}
 

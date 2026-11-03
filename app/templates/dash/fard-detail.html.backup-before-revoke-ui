@@ -1,0 +1,157 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Government Fard Details
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-md-6">
+
+                    <h6 class="font-weight-bold text-primary">
+                        Fard Information
+                    </h6>
+
+                    <table class="table table-bordered">
+                        <tr>
+                            <th width="40%">Fard No.</th>
+                            <td>{{ fard.fard_no }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Request No.</th>
+                            <td>{{ fard.request.request_no }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Issue Date</th>
+                            <td>
+                                {{ fard.issue_date|date:"Y-m-d H:i" }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Valid Until</th>
+                            <td>
+                                {% if fard.valid_until %}
+                                    {{ fard.valid_until|date:"Y-m-d H:i" }}
+                                {% else %}
+                                    Not Set
+                                {% endif %}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Verification</th>
+                            <td>
+                                {% if fard.is_verified %}
+                                    <span class="badge badge-success">
+                                        Verified
+                                    </span>
+                                {% else %}
+                                    <span class="badge badge-warning">
+                                        Not Verified
+                                    </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Blockchain TX</th>
+                            <td>
+                                {% if fard.blockchain_tx_hash %}
+                                    {{ fard.blockchain_tx_hash }}
+                                {% else %}
+                                    Not Recorded
+                                {% endif %}
+                            </td>
+                        </tr>
+                    </table>
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <h6 class="font-weight-bold text-primary">
+                        Ownership Information
+                    </h6>
+
+                    <table class="table table-bordered">
+
+                        <tr>
+                            <th width="40%">Owner</th>
+                            <td>{{ fard.owner.username }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Land ID</th>
+                            <td>{{ fard.land.id }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Land Address</th>
+                            <td>{{ fard.land.address }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Survey No.</th>
+                            <td>{{ fard.land.survey_no }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Area</th>
+                            <td>{{ fard.land.area }}</td>
+                        </tr>
+
+                        <tr>
+                            <th>Land Price</th>
+                            <td>{{ fard.land.price }}</td>
+                        </tr>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+            <hr>
+
+            <h6 class="font-weight-bold text-primary">
+                Government Remarks
+            </h6>
+
+            <div class="border rounded p-3 mb-4">
+
+                {% if fard.remarks %}
+                    {{ fard.remarks|linebreaks }}
+                {% else %}
+                    <span class="text-muted">
+                        No government remarks recorded.
+                    </span>
+                {% endif %}
+
+            </div>
+
+            <a href="{% url 'government-fard-requests' %}"
+               class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i>
+                Back to Fard Requests
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

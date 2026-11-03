@@ -12,7 +12,7 @@
         content="width=device-width, initial-scale=1, shrink-to-fit=no"
     >
 
-    <title>Land Inspector Dashboard</title>
+    <title>Government Land Registry</title>
 
     <link
         href="{% static 'dash/vendor/fontawesome-free/css/all.min.css' %}"
@@ -25,6 +25,8 @@
         rel="stylesheet"
     >
 
+
+    <link rel="stylesheet" href="{% static 'css/portal-ui.css' %}">
 </head>
 
 
@@ -55,7 +57,7 @@
                 </div>
 
                 <div class="sidebar-brand-text mx-3">
-                    Land Inspector
+                    Land Registry
                 </div>
 
             </a>
@@ -66,6 +68,7 @@
 
             <!-- DASHBOARD -->
 
+            {% if is_government_user %}
             <li class="nav-item">
 
                 <a
@@ -82,9 +85,189 @@
                 </a>
 
             </li>
-
+            {% endif %}
 
             <hr class="sidebar-divider">
+
+
+            <!-- LAND MANAGEMENT -->
+
+            {% if is_government_user %}
+            <div class="sidebar-heading">
+                Land Management
+            </div>
+            {% endif %}
+
+
+            <!-- OFFICIAL LAND RECORDS -->
+
+            {% if user.is_superuser or is_government_officer or is_land_registrar or is_auditor %}
+            <li class="nav-item">
+
+                <a
+                    class="nav-link"
+                    href="{% url 'government-land-records' %}"
+                >
+
+                    <i class="fas fa-landmark"></i>
+
+                    <span>
+                        Official Land Records
+                    </span>
+
+                </a>
+
+            </li>
+            {% endif %}
+
+
+            <!-- GOVERNMENT LAND PARCELS -->
+
+            {% if user.is_superuser or is_government_officer or is_land_registrar or is_auditor %}
+            <li class="nav-item">
+
+                <a
+                    class="nav-link"
+                    href="{% url 'government-land-parcels' %}"
+                >
+
+                    <i class="fas fa-map-marked-alt"></i>
+
+                    <span>
+                        Government Land Parcels
+                    </span>
+
+                </a>
+
+            </li>
+            {% endif %}
+
+
+            <!-- VERIFY LAND -->
+
+            {% if user.is_superuser %}
+            <li class="nav-item">
+
+                <a
+                    class="nav-link"
+                    href="{% url 'verify-land' %}"
+                >
+
+                    <i class="fas fa-check-circle"></i>
+
+                    <span>
+                        Verify Land
+                    </span>
+
+                </a>
+
+            </li>
+            {% endif %}
+
+
+            <!-- TRANSFER OWNERSHIP -->
+
+            {% if user.is_superuser %}
+            <li class="nav-item">
+
+                <a
+                    class="nav-link"
+                    href="{% url 'land-transfer' %}"
+                >
+
+                    <i class="fas fa-exchange-alt"></i>
+
+                    <span>
+                        Transfer Ownership
+                    </span>
+
+                </a>
+
+            </li>
+            {% endif %}
+
+
+            {% if is_government_user %}
+            <hr class="sidebar-divider">
+
+
+            <!-- GOVERNMENT WORKFLOWS -->
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'government-workflow-list' %}">
+                    <i class="fas fa-tasks"></i>
+                    <span>Government Workflows</span>
+                </a>
+            </li>
+
+            <!-- COURT CASES AND ORDERS -->
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'government-court-cases' %}">
+                    <i class="fas fa-gavel"></i>
+                    <span>Court Cases &amp; Orders</span>
+                </a>
+            </li>
+
+            <!-- FARD SERVICES -->
+
+            <div class="sidebar-heading">
+                Fard Services
+            </div>
+            {% endif %}
+
+
+            <!-- FARD REQUESTS -->
+
+            {% if is_government_user %}
+            <li class="nav-item">
+
+                <a
+                    class="nav-link"
+                    href="{% url 'government-fard-requests' %}"
+                >
+
+                    <i class="fas fa-file-alt"></i>
+
+                    <span>
+                        Fard Requests
+                    </span>
+
+                </a>
+
+            </li>
+            {% endif %}
+
+
+            <!-- VERIFY FARD -->
+
+            {% if user.is_superuser or is_fard_officer or is_auditor %}
+            <li class="nav-item">
+
+                <a
+                    class="nav-link"
+                    href="{% url 'verify-fard' %}"
+                >
+
+                    <i class="fas fa-search"></i>
+
+                    <span>
+                        Verify Fard
+                    </span>
+
+                </a>
+
+            </li>
+            {% endif %}
+
+
+            {% if user.is_superuser %}
+            <hr class="sidebar-divider">
+
+
+            <!-- VERIFICATION -->
+
+            <div class="sidebar-heading">
+                Verification
+            </div>
 
 
             <!-- VERIFY USERS -->
@@ -107,44 +290,14 @@
             </li>
 
 
-            <!-- VERIFY LAND -->
-
-            <li class="nav-item">
-
-                <a
-                    class="nav-link"
-                    href="{% url 'verify-land' %}"
-                >
-
-                    <i class="fas fa-check-circle"></i>
-
-                    <span>
-                        Verify Land
-                    </span>
-
-                </a>
-
-            </li>
+            <hr class="sidebar-divider">
 
 
-            <!-- TRANSFER OWNERSHIP -->
+            <!-- HISTORY -->
 
-            <li class="nav-item">
-
-                <a
-                    class="nav-link"
-                    href="{% url 'land-transfer' %}"
-                >
-
-                    <i class="fas fa-exchange-alt"></i>
-
-                    <span>
-                        Transfer Ownership
-                    </span>
-
-                </a>
-
-            </li>
+            <div class="sidebar-heading">
+                History
+            </div>
 
 
             <!-- TRANSFER HISTORY -->
@@ -165,14 +318,22 @@
                 </a>
 
             </li>
+            {% endif %}
 
 
             <hr class="sidebar-divider">
 
 
-            <!-- ADMIN PANEL -->
+            <!-- ADMINISTRATION -->
 
             {% if user.is_staff or user.is_superuser %}
+
+            <div class="sidebar-heading">
+                Administration
+            </div>
+
+
+            <!-- ADMIN PANEL -->
 
             <li class="nav-item">
 
@@ -191,10 +352,9 @@
 
             </li>
 
-            {% endif %}
-
-
             <hr class="sidebar-divider">
+
+            {% endif %}
 
 
             <!-- LOGOUT -->
@@ -255,11 +415,30 @@
                 >
 
                     <span class="navbar-brand">
-                        Land Inspector Dashboard
+                        Government Land Registry
                     </span>
 
 
                     <ul class="navbar-nav ml-auto">
+
+                        <!-- LOGGED-IN USER -->
+
+                        <li class="nav-item d-flex align-items-center mr-3">
+
+                            <span class="mr-2 text-gray-600">
+                                <i class="fas fa-user-circle"></i>
+                            </span>
+
+                            <span class="small font-weight-bold text-gray-800">
+                                {% if user.get_full_name %}
+                                    {{ user.get_full_name }}
+                                {% else %}
+                                    {{ user.username }}
+                                {% endif %}
+                            </span>
+
+                        </li>
+
 
                         <!-- MetaMask -->
 

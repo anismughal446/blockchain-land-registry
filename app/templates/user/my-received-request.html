@@ -1,64 +1,465 @@
 {% extends 'user/base.html' %}
-{% block content %}
 {% load static %}
 
-        <!-- Content Wrapper -->
-        <div id="content-wrapper" class="d-flex flex-column">
+{% block content %}
 
-            <!-- Main Content -->
-            <div id="content">
+<style>
+.received-requests-page {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 20px 24px 28px;
+    color: #263449;
+}
 
-                 <!-- Topbar -->
-                <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
-                  <h1 class="h3 mb-0 text-gray-800" style="text-align: center;">Verify Land</h1>
-              </nav>
-              <!-- End of Topbar -->
-                <!-- Begin Page Content -->
-                <div class="container-fluid">
+.received-requests-page .page-heading {
+    background: #fff;
+    border: 1px solid #edf0f4;
+    border-radius: 12px;
+    padding: 22px 24px;
+    margin-bottom: 22px;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, .045);
+}
 
-                    <!-- DataTales Example -->
-                    <div class="card shadow mb-4">
-                        <div class="card-header py-3">
-                            <h6 class="m-0 font-weight-bold text-primary">DataTables Example</h6>
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
-                                    <thead>
-                                        <tr>
-                                            <th>#</th>
-                                            <th>Land Id</th>
-                                            <th>Buyer Address</th>
-                                            <th>Status</th>
-                                            <th>Offer</th>
-                                            <th>Payment Done</th>
-                                            <th>Reject</th>
-                                            <th>Accept</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for i in object_list %}
-                                            <tr>
-                                                <td>{{forloop.counter}}</td>
-                                                <td>{{i.land.id }}</td>
-                                                <td>{{i.land.address}}</td>
-                                                <td>{{i.status}}</td>
-                                                <td>{{i.amount}}</td>
-                                                <td>{{i.payment}}</td>
-                                                <td><a class="badge bg-success" href="{% url 'received-request' %}?a={{i.id}}" style="color:white">Accept</a></td>
-                                                <td><a class="badge bg-danger" href="{% url 'received-request' %}?r={{i.id}}" style="color:white">Reject</a></td>
-                                            </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+.received-requests-page .page-heading h1 {
+    margin: 0 0 6px;
+    color: #263449;
+    font-size: 1.45rem;
+    font-weight: 700;
+}
 
-                </div>
-                <!-- /.container-fluid -->
+.received-requests-page .page-heading p {
+    margin: 0;
+    color: #6c757d;
+    font-size: .9rem;
+}
 
+.received-requests-page .requests-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #edf0f4;
+    border-radius: 12px;
+    box-shadow: 0 3px 16px rgba(0, 0, 0, .055);
+}
+
+.received-requests-page .requests-card .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 17px 20px;
+    background: #fff;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.received-requests-page .requests-card .card-header h6 {
+    margin: 0;
+    color: #344767;
+    font-weight: 700;
+}
+
+.received-requests-page .requests-card .card-body {
+    padding: 20px;
+}
+
+.received-requests-page .table-responsive {
+    width: 100%;
+    min-width: 0;
+}
+
+.received-requests-page .requests-table {
+    width: 100%;
+    min-width: 760px;
+    margin: 0;
+}
+
+.received-requests-page .requests-table th {
+    padding: 13px 12px;
+    background: #f7f9fc;
+    color: #596579;
+    border-top: 0;
+    font-size: .76rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.received-requests-page .requests-table td {
+    padding: 13px 12px;
+    vertical-align: middle;
+    color: #495463;
+    font-size: .88rem;
+}
+
+.received-requests-page .property-address {
+    min-width: 180px;
+    max-width: 300px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.received-requests-page .request-id {
+    color: #4e73df;
+    font-weight: 700;
+}
+
+.received-requests-page .offer-amount {
+    color: #263449;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.received-requests-page .request-status {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    background: #fff2cc;
+    color: #856404;
+    font-size: .75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.received-requests-page .payment-status {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    background: #e9ecef;
+    color: #495057;
+    font-size: .75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.received-requests-page .action-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.received-requests-page .action-group form {
+    display: inline-block;
+    margin: 0;
+}
+
+.received-requests-page .action-group .btn {
+    min-width: 76px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: .8rem;
+    font-weight: 600;
+}
+
+.received-requests-page .empty-state {
+    padding: 48px 16px !important;
+    text-align: center;
+}
+
+.received-requests-page .empty-state i {
+    display: block;
+    margin-bottom: 14px;
+    color: #cbd2dc;
+}
+
+.received-requests-page .empty-state h6 {
+    color: #344767;
+    font-weight: 700;
+}
+
+@media (max-width: 767.98px) {
+    .received-requests-page {
+        padding: 12px 12px 18px;
+    }
+
+    .received-requests-page .page-heading {
+        padding: 17px;
+        margin-bottom: 16px;
+    }
+
+    .received-requests-page .page-heading h1 {
+        font-size: 1.2rem;
+    }
+
+    .received-requests-page .requests-card .card-body {
+        padding: 12px;
+    }
+
+    .received-requests-page .requests-card .card-header {
+        padding: 15px;
+    }
+}
+
+
+/* RECEIVED REQUESTS — GUI POLISH */
+.received-requests-page {
+    max-width: 1600px;
+    margin: 0 auto;
+}
+
+.received-requests-page .page-heading {
+    position: relative;
+    overflow: hidden;
+    border-left: 4px solid #4e73df;
+    background: linear-gradient(115deg, #ffffff 0%, #f8faff 100%);
+}
+
+.received-requests-page .page-heading h1 {
+    letter-spacing: -.025em;
+    line-height: 1.35;
+}
+
+.received-requests-page .page-heading p {
+    line-height: 1.65;
+}
+
+.received-requests-page .requests-card {
+    background: #fff;
+    transition: box-shadow .2s ease, border-color .2s ease;
+}
+
+.received-requests-page .requests-card .card-header {
+    min-height: 64px;
+}
+
+.received-requests-page .requests-card .card-header h6 {
+    font-size: .95rem;
+}
+
+.received-requests-page .requests-card .card-header > .badge {
+    padding: 7px 11px;
+    border-radius: 20px;
+    font-size: .75rem;
+}
+
+.received-requests-page .requests-card .card-body {
+    background: #fff;
+}
+
+.received-requests-page .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+}
+
+.received-requests-page .requests-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.received-requests-page .requests-table thead th {
+    border-bottom: 1px solid #e8edf4;
+    vertical-align: middle;
+}
+
+.received-requests-page .requests-table tbody td {
+    border-color: #edf0f4;
+    line-height: 1.55;
+}
+
+.received-requests-page .requests-table tbody tr {
+    transition: background-color .15s ease;
+}
+
+.received-requests-page .requests-table tbody tr:hover {
+    background: #f8faff;
+}
+
+.received-requests-page .request-id {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #eef2ff;
+}
+
+.received-requests-page .property-address {
+    line-height: 1.55;
+}
+
+.received-requests-page .action-group .btn {
+    min-height: 34px;
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+
+.received-requests-page .action-group .btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 9px rgba(0, 0, 0, .10);
+}
+
+.received-requests-page .action-group .btn:focus-visible {
+    outline: 3px solid rgba(78, 115, 223, .28);
+    outline-offset: 2px;
+}
+
+.received-requests-page .empty-state {
+    min-height: 220px;
+    vertical-align: middle;
+}
+
+.received-requests-page .empty-state i {
+    opacity: .8;
+}
+
+@media (max-width: 767.98px) {
+    .received-requests-page {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+
+    .received-requests-page .requests-table {
+        min-width: 820px;
+    }
+
+    .received-requests-page .action-group {
+        gap: 6px;
+    }
+
+    .received-requests-page .action-group .btn {
+        min-width: 70px;
+        padding: 7px 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .received-requests-page *,
+    .received-requests-page *::before,
+    .received-requests-page *::after {
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}
+
+</style>
+
+<div class="received-requests-page">
+
+    <div class="page-heading">
+        <h1>Received Purchase Requests</h1>
+        <p>Review buyer offers and decide whether to accept or reject each request.</p>
+    </div>
+
+    <div class="card requests-card mb-4">
+
+        <div class="card-header">
+            <h6>
+                <i class="fas fa-inbox mr-2 text-primary"></i>
+                Buyer Offers &amp; Actions
+            </h6>
+            <span class="badge badge-warning">
+                Pending Decisions: {{ object_list|length }}
+            </span>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-bordered requests-table" id="dataTable">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Property</th>
+                            <th>Buyer</th>
+                            <th>Property Address</th>
+                            <th>Offer Amount</th>
+                            <th>Request Status</th>
+                            <th>Payment</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for i in object_list %}
+                        <tr>
+
+                            <td>
+                                <span class="request-id">#{{ i.id }}</span>
+                            </td>
+
+                            <td>
+                                <strong>Land #{{ i.land.id }}</strong>
+                            </td>
+
+                            <td>
+                                {{ i.sender.username|default:"Buyer" }}
+                            </td>
+
+                            <td class="property-address">
+                                {{ i.land.address|default:"Address not available" }}
+                            </td>
+
+                            <td class="offer-amount">
+                                PKR {{ i.amount }}
+                            </td>
+
+                            <td>
+                                <span class="request-status">
+                                    <i class="fas fa-clock mr-1"></i>
+                                    Awaiting Your Decision
+                                </span>
+                            </td>
+
+                            <td>
+                                {% if i.payment %}
+                                    <span class="badge badge-success">Payment Verified</span>
+                                {% else %}
+                                    <span class="payment-status">Not Due Yet</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <div class="action-group">
+
+                                    <form method="post" action="{% url 'received-request' %}"
+                                          onsubmit="return confirm('Accept this purchase offer?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="request_id" value="{{ i.id }}">
+                                        <input type="hidden" name="action" value="accept">
+
+                                        <button type="submit" class="btn btn-success">
+                                            <i class="fas fa-check mr-1"></i>
+                                            Accept
+                                        </button>
+                                    </form>
+
+                                    <form method="post" action="{% url 'received-request' %}"
+                                          onsubmit="return confirm('Reject this purchase offer?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="request_id" value="{{ i.id }}">
+                                        <input type="hidden" name="action" value="reject">
+
+                                        <button type="submit" class="btn btn-outline-danger">
+                                            <i class="fas fa-times mr-1"></i>
+                                            Reject
+                                        </button>
+                                    </form>
+
+                                </div>
+                            </td>
+
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="empty-state">
+                                <i class="fas fa-inbox fa-3x"></i>
+                                <h6>No pending purchase requests</h6>
+                                <p class="text-muted mb-0">
+                                    New buyer offers for your properties will appear here.
+                                </p>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
             </div>
-            <!-- End of Main Content -->
 
-            {% endblock %}
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

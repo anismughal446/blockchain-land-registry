@@ -1,0 +1,212 @@
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
+from django.views.generic import TemplateView
+
+from app.government_access import area_ids_for_user
+
+
+PORTALS = {
+    "citizen": {
+        "title": "Citizen Portal",
+        "role": None,
+        "description": "Manage your own land information, submit requests, and follow your applications.",
+        "links": [
+            ("Citizen Dashboard", "/user/dashboard/"),
+            ("My Land", "/user/my-land/"),
+            ("Add Land", "/user/add-user-land/"),
+            ("Land Gallery", "/user/land-gellery/"),
+            ("Submit Government Workflow", "/user/submit-government-workflow/"),
+            ("Request Fard", "/user/request-fard/"),
+            ("Sent Requests", "/user/sent-request/"),
+            ("Received Requests", "/user/received-request/"),
+        ],
+    },
+    "patwari": {
+        "title": "Patwari Portal",
+        "role": "Patwari",
+        "description": "Start and process assigned land-record workflows within your authorized jurisdiction.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Government Land Parcels", "/government/land-parcels/"),
+        ],
+    },
+    "kanungo": {
+        "title": "Kanungo Portal",
+        "role": "Kanungo",
+        "description": "Review assigned land-record workflows and records within your authorized jurisdiction.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Government Land Parcels", "/government/land-parcels/"),
+        ],
+    },
+    "tehsildar": {
+        "title": "Tehsildar Portal",
+        "role": "Tehsildar",
+        "description": "Review assigned cases and land-record workflows within your authorized jurisdiction.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Court Cases", "/government/court-cases/"),
+            ("Government Land Records", "/government/land-records/"),
+        ],
+    },
+    "government-officer": {
+        "title": "Government Officer Portal",
+        "role": "Government Officer",
+        "description": "Access government workflows and records allowed by your role and active area assignment.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Government Land Parcels", "/government/land-parcels/"),
+            ("Government Court Cases", "/government/court-cases/"),
+        ],
+    },
+    "registrar": {
+        "title": "Land Registrar Portal",
+        "role": "Land Registrar",
+        "description": "Access registration workflows and land records allowed by your role and jurisdiction.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Government Land Parcels", "/government/land-parcels/"),
+            ("Government Court Cases", "/government/court-cases/"),
+        ],
+    },
+    "fard": {
+        "title": "Fard Officer Portal",
+        "role": "Fard Officer",
+        "description": "Access Fard requests and related land records allowed by your role and jurisdiction.",
+        "links": [
+            ("Fard Requests", "/government/fard-requests/"),
+            ("Fard Review", "/government/fard-review/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Verify Fard", "/fard/verify/"),
+        ],
+    },
+    "auditor": {
+        "title": "Auditor Portal",
+        "role": "Auditor",
+        "description": "Access permitted records and audit-related workflows within your assigned jurisdiction.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Government Court Cases", "/government/court-cases/"),
+            ("Verify Fard", "/fard/verify/"),
+        ],
+    },
+    "admin": {
+        "title": "System Admin Portal",
+        "role": "__superuser__",
+        "description": "System administration entry point. Only a Django superuser can access this portal.",
+        "links": [
+            ("Django Administration", "/admin/"),
+            ("Government Workflows", "/government/workflows/"),
+            ("Government Land Records", "/government/land-records/"),
+            ("Government Land Parcels", "/government/land-parcels/"),
+            ("Government Court Cases", "/government/court-cases/"),
+            ("Fard Requests", "/government/fard-requests/"),
+        ],
+    },
+}
+
+
+def authorized_portal_for_user(user, requested=""):
+    """Return an authorized portal key; never trust the selected portal alone."""
+    if not user.is_authenticated:
+        return None
+
+    if user.is_superuser:
+        return "admin"
+
+    # Staff without an active jurisdiction assignment must not fall through
+    # to the citizen portal.
+    role_to_key = (
+        ("Patwari", "patwari"),
+        ("Kanungo", "kanungo"),
+        ("Tehsildar", "tehsildar"),
+        ("Government Officer", "government-officer"),
+        ("Land Registrar", "registrar"),
+        ("Fard Officer", "fard"),
+        ("Auditor", "auditor"),
+    )
+
+    user_roles = set(user.groups.values_list("name", flat=True))
+    government_group_roles = {role for role, key in role_to_key}
+
+    authorized = []
+    for role, key in role_to_key:
+        if role not in user_roles:
+            continue
+        area_ids = area_ids_for_user(user, roles=(role,))
+        if area_ids:
+            authorized.append(key)
+
+    if requested in authorized:
+        return requested
+    if authorized:
+        return authorized[0]
+
+    if user_roles.intersection(government_group_roles):
+        return "access-denied"
+
+    return "citizen"
+
+
+class RolePortalView(LoginRequiredMixin, TemplateView):
+    template_name = "portals/role_portal.html"
+    portal_key = None
+
+    def dispatch(self, request, *args, **kwargs):
+        if self.portal_key not in PORTALS:
+            raise PermissionDenied("Unknown portal.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def test_func(self):
+        user = self.request.user
+        key = self.portal_key
+        config = PORTALS[key]
+
+        if key == "admin":
+            return user.is_superuser
+
+        if config["role"] is None:
+            # Government staff and superusers should not use the citizen portal.
+            gov_roles = {role for role, portal in (
+                ("Patwari", "patwari"),
+                ("Kanungo", "kanungo"),
+                ("Tehsildar", "tehsildar"),
+                ("Government Officer", "government-officer"),
+                ("Land Registrar", "registrar"),
+                ("Fard Officer", "fard"),
+                ("Auditor", "auditor"),
+            )}
+            return (
+                user.is_authenticated
+                and not user.is_superuser
+                and not user.groups.filter(name__in=gov_roles).exists()
+            )
+
+        role = config["role"]
+        if not user.groups.filter(name=role).exists():
+            return False
+
+        area_ids = area_ids_for_user(user, roles=(role,))
+        return bool(area_ids)
+
+    def get(self, request, *args, **kwargs):
+        if not self.test_func():
+            raise PermissionDenied(
+                "Your account does not have the role and active area assignment required for this portal."
+            )
+        return super().get(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["portal"] = PORTALS[self.portal_key]
+        context["portal_key"] = self.portal_key
+        return context
+
+
+class PortalAccessDeniedView(LoginRequiredMixin, TemplateView):
+    template_name = "portals/access_denied.html"

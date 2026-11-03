@@ -3,13 +3,40 @@ from web3 import Web3
 from .contract import operation
 
 
-CONTRACT_ADDRESS = "0x807d73c8b705D9d4677213BadaE4021003848872"
+CONTRACT_ADDRESS = settings.CONTRACT_ADDRESS
+
+
+def get_verified_web3():
+    """
+    Return a Web3 connection only when the configured RPC endpoint
+    is reachable and is running the expected blockchain network.
+    """
+    provider = Web3.HTTPProvider(settings.GANACHE_URL)
+    web3 = Web3(provider)
+
+    if not web3.is_connected():
+        raise ConnectionError(
+            "Blockchain RPC is not reachable."
+        )
+
+    actual_chain_id = web3.eth.chain_id
+
+    if actual_chain_id != settings.EXPECTED_CHAIN_ID:
+        raise RuntimeError(
+            "Wrong blockchain network: "
+            f"expected chain ID {settings.EXPECTED_CHAIN_ID}, "
+            f"got {actual_chain_id}."
+        )
+
+    return web3
 
 
 def web3_is_connected():
-    provider = Web3.HTTPProvider(settings.GANACHE_URL)
-    web3 = Web3(provider)
-    return web3.is_connected()
+    try:
+        get_verified_web3()
+        return True
+    except Exception:
+        return False
 
 
 def verify_wallet_address(walletId):

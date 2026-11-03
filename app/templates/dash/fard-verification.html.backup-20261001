@@ -1,0 +1,137 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Fard Verification
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <p class="text-muted">
+                Enter the Fard number to verify the authenticity
+                of an issued land record.
+            </p>
+
+            <form method="get" class="mb-4">
+
+                <div class="form-group">
+                    <label for="fard_no">
+                        Fard Number
+                    </label>
+
+                    <input
+                        type="text"
+                        id="fard_no"
+                        name="fard_no"
+                        class="form-control"
+                        value="{{ fard_no }}"
+                        placeholder="Example: FARD-ISSUED-1-307099"
+                        required>
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    <i class="fas fa-search"></i>
+                    Verify Fard
+                </button>
+
+            </form>
+
+            {% if verification_status == "valid" %}
+
+                <div class="alert alert-success">
+                    <strong>Fard Verified Successfully</strong>
+                    <br>
+                    This Fard exists in the land-record system
+                    and is marked as verified.
+                </div>
+
+                <table class="table table-bordered">
+
+                    <tr>
+                        <th width="35%">Fard No.</th>
+                        <td>{{ fard.fard_no }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Land ID</th>
+                        <td>{{ fard.land.id }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Survey No.</th>
+                        <td>{{ fard.land.survey_no }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Land Address</th>
+                        <td>{{ fard.land.address }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Area</th>
+                        <td>{{ fard.land.area }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Issue Date</th>
+                        <td>
+                            {{ fard.issue_date|date:"Y-m-d H:i" }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Valid Until</th>
+                        <td>
+                            {% if fard.valid_until %}
+                                {{ fard.valid_until|date:"Y-m-d H:i" }}
+                            {% else %}
+                                Not Set
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Verification Status</th>
+                        <td>
+                            <span class="badge badge-success">
+                                VERIFIED
+                            </span>
+                        </td>
+                    </tr>
+
+                </table>
+
+            {% elif verification_status == "not_found" %}
+
+                <div class="alert alert-danger">
+                    <strong>Fard Not Found</strong>
+                    <br>
+                    No Fard was found with the supplied Fard number.
+                </div>
+
+            {% elif verification_status == "invalid" %}
+
+                <div class="alert alert-warning">
+                    <strong>Fard Could Not Be Verified</strong>
+                    <br>
+                    The Fard exists, but it is not currently in a
+                    verified issued state.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

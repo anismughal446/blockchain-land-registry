@@ -1,0 +1,449 @@
+==================================================
+PAKISTAN BLOCKCHAIN LAND RECORD SYSTEM
+IMPLEMENTATION AUDIT
+==================================================
+
+========== PROJECT STATUS ==========
+/home/anees/BlockChainApp-original/BlockChainApp-working
+Python 3.8.18
+4.1.3
+ M .gitignore
+ M BlockChainApp/settings.py
+ M app/admin.py
+ M app/contract.py
+ M app/forms.py
+ M app/models.py
+ M app/templates/dash/base.html
+ M app/templates/dash/index.html
+ M app/templates/register.html
+ M app/templates/registration/login.html
+ M app/templates/user/base.html
+ M app/templates/user/index.html
+ M app/templates/user/land-gellery.html
+ M app/templates/user/my-land.html
+ M app/templates/user/my-received-request.html
+ M app/tests.py
+ M app/urls.py
+ M app/utils.py
+ M app/views.py
+?? .env.production.example
+?? BlockChainApp/settings.py.backup-before-fard-registry-setting
+?? BlockChainApp/settings.py.backup-before-logging
+?? BlockChainApp/settings.py.backup-before-security-middleware
+?? BlockChainApp/settings.py.before-chain-id-security
+?? BlockChainApp/settings.py.before-contract-address
+?? app/admin.py.backup-before-fard-audit
+?? app/admin.py.backup-before-government-admin
+?? app/admin.py.backup-before-land-integrity
+?? app/admin.py.backup-before-official-record-security-20261023-101041
+?? app/admin.py.backup-before-parcel-admin-security-20261022-170800
+?? app/context_processors.py
+?? app/context_processors.py.backup-role-display-20261008-151049
+?? app/contract.py.backup-before-blockchain-integrity
+?? app/fard_blockchain.py
+?? app/fard_blockchain.py.backup-before-fard-pdf
+?? app/fard_blockchain.py.backup-before-repair
+?? app/fard_pdf.py
+?? app/forms.py.backup-before-cnic-validation-20261020-170024
+?? app/forms.py.backup-parcel-validation-20261021-171940
+?? app/government_access.py
+?? app/management/
+?? app/migrations/0018_landtransferhistory.py
+?? app/migrations/0019_alter_landtransferhistory_transaction_hash.py
+?? app/migrations/0020_officiallandrecord_fardrequest_fard.py
+?? app/migrations/0021_fard_is_revoked_fard_revocation_reason_and_more.py
+?? app/migrations/0022_fardauditlog.py
+?? app/migrations/0023_request_unique_pending_request_per_land.py
+?? app/migrations/0024_request_unique_payment_tx_hash.py
+?? app/migrations/0025_alter_land_options_land_land_area_positive.py
+?? app/migrations/0026_land_land_price_positive.py
+?? app/migrations/0027_administrativearea_and_more.py
+?? app/migrations/0028_administrativearea_source_and_more.py
+?? app/migrations/0029_officiallandrecord_administrative_area.py
+?? app/migrations/0030_governmentlandparcel.py
+?? app/migrations/0031_governmentparcelownership.py
+?? app/migrations/0032_governmentparcelauditlog.py
+?? app/migrations/0033_governmentworkflowcase_landcourtcase_landcourtorder_and_more.py
+?? app/migrations/0034_governmentstaffassignment_and_more.py
+?? app/migrations/0035_landcourtorder_is_verified_and_more.py
+?? app/migrations/0036_governmentparcelownership_gov_ownership_share_0_100_and_more.py
+?? app/migrations/0037_governmentworkflowcase_administrative_area_and_more.py
+?? app/models.py.backup-before-administrative-area
+?? app/models.py.backup-before-administrative-source-fields
+?? app/models.py.backup-before-audit-immutable
+?? app/models.py.backup-before-fard-audit
+?? app/models.py.backup-before-fard-blockchain-verification
+?? app/models.py.backup-before-fard-revocation
+?? app/models.py.backup-before-government-module
+?? app/models.py.backup-before-land-integrity
+?? app/models.py.backup-before-land-price-integrity
+?? app/models.py.backup-before-ownership-validation-20261022-172659
+?? app/models.py.backup-before-payment-tx-constraint
+?? app/models.py.backup-before-pending-request-constraint
+?? app/portal_views.py
+?? app/templates/dash/base.html.backup-before-workflow-court-menu-20261020-164350
+?? app/templates/dash/base.html.backup-gui-20261008-122853
+?? app/templates/dash/base.html.backup-sidebar-20261008-124435
+?? app/templates/dash/base.html.backup-userbar-20261008-123139
+?? app/templates/dash/base.html.before-government-sidebar
+?? app/templates/dash/fard-detail.html
+?? app/templates/dash/fard-detail.html.backup-before-audit-ui
+?? app/templates/dash/fard-detail.html.backup-before-fard-revocation
+?? app/templates/dash/fard-detail.html.backup-before-revoke-ui
+?? app/templates/dash/fard-requests.html
+?? app/templates/dash/fard-requests.html.backup-before-decision
+?? app/templates/dash/fard-requests.html.backup-before-issue-button
+?? app/templates/dash/fard-requests.html.backup-before-navigation
+?? app/templates/dash/fard-requests.html.backup-before-review
+?? app/templates/dash/fard-requests.html.backup-before-view-details
+?? app/templates/dash/fard-requests.html.backup-before-view-fard
+?? app/templates/dash/fard-requests.html.backup-role-ui-20261008-150213
+?? app/templates/dash/fard-verification.html
+?? app/templates/dash/fard-verification.html.backup-20261001
+?? app/templates/dash/fard-verification.html.backup-before-navigation
+?? app/templates/dash/government-court-case-detail.html
+?? app/templates/dash/government-court-cases.html
+?? app/templates/dash/government-land-parcel-detail.html
+?? app/templates/dash/government-land-parcel-detail.html.backup-parcel-actions-20261022-122339
+?? app/templates/dash/government-land-parcel-form.html
+?? app/templates/dash/government-land-parcels.html
+?? app/templates/dash/index.html.backup-before-live-dashboard-20261007-101449
+?? app/templates/dash/index.html.backup-theme-20261008-123640
+?? app/templates/dash/official-land-record-detail.html
+?? app/templates/dash/official-land-records.html
+?? app/templates/dash/workflow-detail.html
+?? app/templates/dash/workflow-list.html
+?? app/templates/portals/
+?? app/templates/register.html.backup-portal-cards-20261021-142955
+?? app/templates/register.html.backup-portals-20261021-131603
+?? app/templates/registration/login.html.backup-portal-cards-20261021-142955
+?? app/templates/registration/login.html.backup-portals-20261021-131603
+?? app/templates/user/base.html.backup-before-theme-20261020-165159
+?? app/templates/user/land-gellery.html.backup-before-theme-20261020-165159
+?? app/templates/user/my-land.before-security
+?? app/templates/user/my-land.html.backup-20261013-160110
+?? app/templates/user/my-land.html.backup-before-fard
+?? app/templates/user/my-land.html.backup-before-fard-relationship-fix-20261013-161039
+?? app/templates/user/my-land.html.backup-before-record-details-20261013-160824
+?? app/templates/user/my-received-request.before-security
+?? app/tests.py.backup-20261021-121802
+?? app/tests.py.backup-before-court-tests
+?? app/tests.py.backup-before-jurisdiction-tests
+?? app/tests.py.backup-before-ownership-validation-20261022-172659
+?? app/tests.py.backup-before-parcel-admin-tests-20261022-171336
+?? app/tests.py.backup-before-transfer-restriction-tests
+?? app/tests.py.backup-court-syntax-fix
+?? app/tests.py.backup-parcel-security-20261022-145238
+?? app/urls.py.backup-before-government-fard
+?? app/urls.py.backup-before-government-module
+?? app/urls.py.backup-parcel-actions-20261022-122339
+?? app/urls.py.backup-portal-20261021-124132
+?? app/urls.py.backup-portals-20261021-131603
+?? app/utils.py.backup-before-blockchain-integrity
+?? app/utils.py.before-new-contract
+?? app/utils.py.before-settings-contract-address
+?? app/views-before-court-ui-permission-fix-20261020-153304.py
+?? app/views.py.backup-before-access-control-ind
+?? app/views.py.backup-before-blockchain-verification-20261020-171356
+?? app/views.py.backup-before-contract-fix
+?? app/views.py.backup-before-disable-legacy-land-transfer
+?? app/views.py.backup-before-disable-legacy-land-transfer-v2
+?? app/views.py.backup-before-fard-audit
+?? app/views.py.backup-before-fard-audit-queryset
+?? app/views.py.backup-before-fard-blockchain-verification
+?? app/views.py.backup-before-fard-decision
+?? app/views.py.backup-before-fard-decision-rbac
+?? app/views.py.backup-before-fard-detail
+?? app/views.py.backup-before-fard-detail-rbac
+?? app/views.py.backup-before-fard-issuance
+?? app/views.py.backup-before-fard-issue
+?? app/views.py.backup-before-fard-issue-rbac
+?? app/views.py.backup-before-fard-requests-rbac
+?? app/views.py.backup-before-fard-requests-rbac-v2
+?? app/views.py.backup-before-fard-review-rbac
+?? app/views.py.backup-before-fard-revocation
+?? app/views.py.backup-before-fard-revoke-rbac
+?? app/views.py.backup-before-fard-revoke-rbac-v2
+?? app/views.py.backup-before-fard-revoke-view
+?? app/views.py.backup-before-fard-verification
+?? app/views.py.backup-before-fard-verify-audit
+?? app/views.py.backup-before-gallery-logging
+?? app/views.py.backup-before-generic-transfer-errors
+?? app/views.py.backup-before-government-fard
+?? app/views.py.backup-before-government-module
+?? app/views.py.backup-before-land-upload-owner-check
+?? app/views.py.backup-before-land-upload-owner-check-v2
+?? app/views.py.backup-before-live-dashboard-20261007-100946
+?? app/views.py.backup-before-payment-integrity-save
+?? app/views.py.backup-before-payment-request-logging
+?? app/views.py.backup-before-pending-request-integrity
+?? app/views.py.backup-before-rbac-helper
+?? app/views.py.backup-before-rbac-helper-v2
+?? app/views.py.backup-before-reportlab
+?? app/views.py.backup-before-seller-transfer-logging
+?? app/views.py.backup-before-transfer-history
+?? app/views.py.backup-before-user-add-land-logging
+?? app/views.py.backup-before-verification-dedup
+?? app/views.py.backup-before-verify-land-logging
+?? app/views.py.backup-before-verify-land-upload-logging
+?? app/views.py.backup-land-access-20261021-155815
+?? app/views.py.backup-parcel-actions-20261022-122339
+?? app/views.py.backup-parcel-permissions-20261021-171334
+?? app/views.py.backup-portal-20261021-124132
+?? app/views.py.backup-portals-20261021-131603
+?? app/views.py.backup-read-roles-20261021-160137
+?? app/views.py.backup-verify-match-20261022-122722
+?? app/views.py.before-area-permission-20261023-113241
+?? app/views.py.before-auth-security
+?? app/views.py.before-authorization-step3a
+?? app/views.py.before-central-contract-address
+?? app/views.py.before-government-parcel-list
+?? app/views.py.before-land-transfer-authorization
+?? app/views.py.before-myland-security
+?? app/views.py.before-new-contract
+?? app/views.py.before-private-key-fix
+?? app/views.py.before-received-request-security
+?? app/views.py.before-wallet-address-validation
+?? app/views.py.before-workflow-confirmation-detail-20261023-113446
+?? app/views.py.broken-20261023
+?? app/views.py.pre-chain-tx-fix-20261020-145727
+?? backups/
+?? contract/fard-registry.sol
+?? contract/fard-registry.sol.backup-before-deployment
+?? contract/land-registry.sol.backup-before-fard-registry
+?? data/
+?? db.sqlite3.backup-before-ownership-constraints-20261022-173119
+?? db.sqlite3.backup-before-pbs-admin-import-20261006-172036
+?? db.sqlite3.backup-before-phase-2-6-20261006-161108
+?? implementation-audit-20261023-114641.txt
+?? security-baseline-2026-10-20-court-lifecycle/
+?? security-baseline-2026-10-23-official-record-102819/
+?? workflow-dashboard-backup-20261013-155006/
+?? workflow-integration-backup-20261013-154603/
+
+========== MIGRATIONS ==========
+app
+ [X] 0001_initial
+ [X] 0002_user_address_user_phone
+ [X] 0003_alter_user_address_alter_user_phone
+ [X] 0004_user_cnic_user_wallet
+ [X] 0005_land
+ [X] 0006_alter_land_for_sell_alter_land_verfy
+ [X] 0007_alter_land_options_alter_user_options_request
+ [X] 0008_request_status
+ [X] 0009_request_payment
+ [X] 0010_request_offer_status
+ [X] 0011_rename_offer_status_request_offer_accept_and_more
+ [X] 0012_request_inspector_approval
+ [X] 0013_land_contract_id
+ [X] 0014_user_private_alter_user_wallet
+ [X] 0015_request_tx_hash
+ [X] 0016_remove_property_private_key_and_more
+ [X] 0017_request_transfer_tx_hash
+ [X] 0018_landtransferhistory
+ [X] 0019_alter_landtransferhistory_transaction_hash
+ [X] 0020_officiallandrecord_fardrequest_fard
+ [X] 0021_fard_is_revoked_fard_revocation_reason_and_more
+ [X] 0022_fardauditlog
+ [X] 0023_request_unique_pending_request_per_land
+ [X] 0024_request_unique_payment_tx_hash
+ [X] 0025_alter_land_options_land_land_area_positive
+ [X] 0026_land_land_price_positive
+ [X] 0027_administrativearea_and_more
+ [X] 0028_administrativearea_source_and_more
+ [X] 0029_officiallandrecord_administrative_area
+ [X] 0030_governmentlandparcel
+ [X] 0031_governmentparcelownership
+ [X] 0032_governmentparcelauditlog
+ [X] 0033_governmentworkflowcase_landcourtcase_landcourtorder_and_more
+ [X] 0034_governmentstaffassignment_and_more
+ [X] 0035_landcourtorder_is_verified_and_more
+ [X] 0036_governmentparcelownership_gov_ownership_share_0_100_and_more
+ [ ] 0037_governmentworkflowcase_administrative_area_and_more
+
+========== MODELS ==========
+8:class User(AbstractUser):
+23:class BaseModel(models.Model):
+31:class Land(BaseModel):
+54:class Request(BaseModel):
+88:class Property(BaseModel):
+104:class Transfer(BaseModel):
+121:class LandTransferHistory(BaseModel):
+151:class GovernmentLandParcel(BaseModel):
+263:class OfficialLandRecord(BaseModel):
+379:class OfficialLandRecordAuditLog(BaseModel):
+460:class AdministrativeArea(BaseModel):
+542:class GovernmentParcelOwnership(BaseModel):
+689:class FardRequest(BaseModel):
+745:class Fard(BaseModel):
+837:class GovernmentParcelAuditLog(BaseModel):
+910:class FardAuditLog(BaseModel):
+988:class GovernmentWorkflowCase(BaseModel):
+1077:class GovernmentWorkflowEvent(models.Model):
+1127:class LandCourtCase(BaseModel):
+1198:class LandCourtOrder(BaseModel):
+1289:class LandCourtOrderAuditLog(BaseModel):
+1344:class GovernmentStaffAssignment(BaseModel):
+
+========== URL ROUTES ==========
+13:    path(
+18:    path(
+24:    path('', Home.as_view(), name='home'), 
+25:    path('new', NewContract.as_view(), name='new'),
+26:    path('register/', Register.as_view(), name='register'),
+27:    path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+28:    path('dashboard/', Dashboard.as_view(), name='dashboard'),
+29:    path('verify-user/', VerifyUser.as_view(), name='verify-user'),
+30:    path('verify-land/', VerifyLand.as_view(), name='verify-land'),
+31:    path('land-transfer/', LandTransfer.as_view(), name='land-transfer'),
+32:    path('user/dashboard/', UserDashboard.as_view(), name='user-dashboard'),
+33:    path('portal/citizen/', RolePortalView.as_view(portal_key='citizen'), name='citizen-portal'),
+35:    path('portal/patwari/', RolePortalView.as_view(portal_key='patwari'), name='patwari-portal'),
+36:    path('portal/kanungo/', RolePortalView.as_view(portal_key='kanungo'), name='kanungo-portal'),
+37:    path('portal/tehsildar/', RolePortalView.as_view(portal_key='tehsildar'), name='tehsildar-portal'),
+38:    path('portal/government-officer/', RolePortalView.as_view(portal_key='government-officer'), name='government-officer-portal'),
+39:    path('portal/registrar/', RolePortalView.as_view(portal_key='registrar'), name='registrar-portal'),
+40:    path('portal/fard/', RolePortalView.as_view(portal_key='fard'), name='fard-portal'),
+41:    path('portal/auditor/', RolePortalView.as_view(portal_key='auditor'), name='auditor-portal'),
+42:    path('portal/admin/', RolePortalView.as_view(portal_key='admin'), name='system-admin-portal'),
+43:    path('portal/access-denied/', PortalAccessDeniedView.as_view(), name='portal-access-denied'),
+44:    path('user/add-user-land/', UserAddLand.as_view(), name='user-add-land'),
+45:    path('user/my-land/', UserMyLand.as_view(), name='my-land'),
+46:    path(
+51:    path(
+56:    path(
+61:    path('user/request-fard/', request_fard, name='request-fard'),
+62:    path(
+67:    path(
+72:    path(
+77:    path(
+82:    path(
+87:    path(
+92:    path('government/fard-requests/', GovernmentFardRequests.as_view(), name='government-fard-requests'),
+93:    path('government/fard-review/', government_fard_review, name='government-fard-review'),
+94:    path('government/fard-decision/', government_fard_decision, name='government-fard-decision'),
+95:    path('government/fard-issue/', government_issue_fard, name='government-fard-issue'),
+96:    path('government/fard-revoke/', government_revoke_fard, name='government-fard-revoke'),
+97:    path(
+102:    path('government/fard/<int:pk>/', GovernmentFardDetail.as_view(), name='government-fard-detail'),
+103:    path('user/land-gellery/', UserLandGallery.as_view(), name='land-gellery'),
+104:    path('user/sent-request/', UserSentRequest.as_view(), name='sent-request'),
+105:    path(
+110:    path(
+115:    path(
+120:    path(
+125:    path('user/received-request/', UserReceivedRequest.as_view(), name='received-request'),
+126:    path('land-transfer-history/', LandTransferHistory.as_view(), name='transfer-history'),
+127:    path('a/', ind),
+129:    path(
+134:     path(
+139:    path(
+146:    path(
+153:    path(
+163:    path(
+170:    path(
+177:    path(
+185:    path(
+190:    path(
+195:    path(
+200:    path(
+
+========== VIEW FUNCTIONS ==========
+51:def user_has_government_role(user, *roles):
+94:class Home(TemplateView):
+102:class CustomLoginView(LoginView):
+125:class Register(CreateView):
+140:class Transaction(LoginRequiredMixin, TemplateView):
+157:class TransferContract(LoginRequiredMixin, TemplateView):
+165:class NewContract(LoginRequiredMixin, TemplateView):
+212:class Dashboard(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
+301:class VerifyUser(SuperuserRequiredMixin, ListView):
+327:class LandTransferHistory(SuperuserRequiredMixin, ListView):
+361:def prepare_land_upload(request):
+456:def verify_land_upload(request):
+614:class VerifyLand(SuperuserRequiredMixin, ListView):
+783:class LandTransfer(SuperuserRequiredMixin, ListView):
+803:def _active_transfer_restriction_for_land(land):
+838:def prepare_land_transfer(request):
+979:def verify_land_transfer(request):
+1551:class UserDashboard(LoginRequiredMixin, TemplateView):
+1588:class UserAddLand(LoginRequiredMixin, TemplateView):
+1636:class UserMyLand(LoginRequiredMixin, ListView):
+1714:def workflow_actor_role(user):
+1734:def workflow_user_can_review(user, stage, workflow=None):
+1767:def workflow_user_can_confirm_area(user, workflow):
+1798:def workflow_user_can_access(user, workflow=None):
+1833:def submit_government_workflow(request):
+1981:def government_workflow_list(request):
+2026:def government_workflow_detail(request, pk):
+2231:def request_fard(request):
+2302:class UserLandGallery(LoginRequiredMixin, ListView):
+2422:class UserReceivedRequest(LoginRequiredMixin, ListView):
+2493:class UserSentRequest(LoginRequiredMixin, ListView):
+2554:def ind(request):
+2581:def verify_payment_transaction(request):
+2817:class SellerLandTransfer(LoginRequiredMixin, ListView):
+2835:class GovernmentLandRecordList(LoginRequiredMixin, UserPassesTestMixin, ListView):
+2929:class GovernmentLandParcelList(LoginRequiredMixin, UserPassesTestMixin, ListView):
+3048:def government_land_parcel_action(request, pk):
+3279:class GovernmentFardRequests(LoginRequiredMixin, UserPassesTestMixin, ListView):
+3320:def government_fard_review(request):
+3391:def government_fard_decision(request):
+3473:def government_issue_fard(request):
+3681:def verify_fard(request):
+3825:def government_revoke_fard(request):
+3944:class GovernmentFardDetail(LoginRequiredMixin, UserPassesTestMixin, DetailView):
+4004:def _court_case_has_area_access(user, court_case, roles=None):
+4054:def _court_cases_visible_to(user):
+4113:def government_court_case_list(request):
+4127:def government_court_case_detail(request, pk):
+4160:def verify_government_court_order(request, pk):
+4304:def update_government_court_order(request, pk):
+
+========== TEMPLATES ==========
+app/templates/404.html
+app/templates/base.html
+app/templates/dash/base.html
+app/templates/dash/fard-detail.html
+app/templates/dash/fard-requests.html
+app/templates/dash/fard-verification.html
+app/templates/dash/government-court-case-detail.html
+app/templates/dash/government-court-cases.html
+app/templates/dash/government-land-parcel-detail.html
+app/templates/dash/government-land-parcel-form.html
+app/templates/dash/government-land-parcels.html
+app/templates/dash/index.html
+app/templates/dash/land-transfer-history.html
+app/templates/dash/land-transfer.html
+app/templates/dash/official-land-record-detail.html
+app/templates/dash/official-land-records.html
+app/templates/dash/verify-land.html
+app/templates/dash/verify-user.html
+app/templates/dash/workflow-detail.html
+app/templates/dash/workflow-list.html
+app/templates/forgot-password.html
+app/templates/index.html
+app/templates/partials/error.html
+app/templates/portals/access_denied.html
+app/templates/portals/role_portal.html
+app/templates/register.html
+app/templates/registration/login.html
+app/templates/user/add-land.html
+app/templates/user/base.html
+app/templates/user.html
+app/templates/user/index.html
+app/templates/user/land-gellery.html
+app/templates/user/my-land.html
+app/templates/user/my-received-request.html
+app/templates/user/my-sent-request.html
+app/templates/user/seller-land-transfer.html
+
+========== TEST FILES ==========
+app/tests.py
+
+========== EXISTING BACKUPS ==========
+db-before-workflow-confirmation-20261023-113633.sqlite3 573440 bytes
+workflow-migration-test-20261023-113939.sqlite3 589824 bytes
+
+========== DJANGO SYSTEM CHECK ==========
+System check identified no issues (0 silenced).

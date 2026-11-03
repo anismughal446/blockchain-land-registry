@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="en">
+
+<head>
+    <title>Land Registry</title>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.1/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Bootstrap JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.1/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Alertify CSS -->
+    <link rel="stylesheet"
+          href="//cdn.jsdelivr.net/npm/alertifyjs@1.13.1/build/css/alertify.min.css">
+
+    <!-- Alertify Default Theme -->
+    <link rel="stylesheet"
+          href="//cdn.jsdelivr.net/npm/alertifyjs@1.13.1/build/css/themes/default.min.css">
+</head>
+
+<body>
+
+<nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
+
+    <div class="container">
+
+        <a class="navbar-brand" href="{% url 'home' %}">
+            Land Registry
+        </a>
+
+        <button class="navbar-toggler"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#mynavbar">
+
+            <span class="navbar-toggler-icon"></span>
+
+        </button>
+
+        <div class="d-flex" id="mynavbar">
+
+            <ul class="navbar-nav me-auto">
+
+                {% if user.is_authenticated %}
+
+                <li class="nav-item">
+                    <a class="btn btn-info btn-sm"
+                       href="
+                       {% if user.is_superuser %}
+                           {% url 'dashboard' %}
+                       {% else %}
+                           {% url 'user-dashboard' %}
+                       {% endif %}
+                       "
+                       style="color:white;margin-top:10px;margin-right:10px">
+
+                        Dashboard
+
+                    </a>
+                </li>
+
+                <!-- MetaMask Connect Button -->
+                <li class="nav-item">
+                    <button id="connectWallet"
+                            type="button"
+                            class="btn btn-success btn-sm"
+                            style="margin-top:10px;margin-right:10px">
+
+                        Connect MetaMask
+
+                    </button>
+                </li>
+
+                <li class="nav-item">
+                    <img class="rounded-circle"
+                         src="{% static 'assets/avatar.png' %}"
+                         alt="User Avatar"
+                         style="width:40px;height:40px;margin-top:5px;">
+                </li>
+
+                {% else %}
+
+                <li class="nav-item">
+                    <a class="btn btn-info btn-sm"
+                       href="{% url 'login' %}"
+                       style="color:white;margin-top:10px;margin-right:10px">
+
+                        Login
+
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="btn btn-info btn-sm"
+                       href="{% url 'register' %}"
+                       style="color:white;margin-top:10px;margin-right:10px">
+
+                        Register
+
+                    </a>
+                </li>
+
+                {% endif %}
+
+            </ul>
+
+        </div>
+
+    </div>
+
+</nav>
+
+
+{% block content %}
+{% endblock %}
+
+
+<!-- Bootstrap Tooltip -->
+<script>
+
+    var tooltipTriggerList =
+        [].slice.call(
+            document.querySelectorAll('[data-bs-toggle="tooltip"]')
+        );
+
+    var tooltipList =
+        tooltipTriggerList.map(function (tooltipTriggerEl) {
+
+            return new bootstrap.Tooltip(tooltipTriggerEl);
+
+        });
+
+</script>
+
+
+<!-- ============================= -->
+<!-- MetaMask JavaScript -->
+<!-- ============================= -->
+
+<script>
+
+    // Check if MetaMask is installed
+    function isMetaMaskInstalled() {
+
+        return typeof window.ethereum !== "undefined";
+
+    }
+
+
+    // Connect MetaMask
+    async function connectMetaMask() {
+
+        if (!isMetaMaskInstalled()) {
+
+            alertify.error(
+                "MetaMask is not installed. Please install MetaMask."
+            );
+
+            return;
+
+        }
+
+        try {
+
+            // Ask MetaMask for wallet accounts
+            const accounts = await window.ethereum.request({
+
+                method: "eth_requestAccounts"
+
+            });
+
+
+            if (accounts.length === 0) {
+
+                alertify.error("No MetaMask account found.");
+
+                return;
+
+            }
+
+
+            // First connected wallet
+            const walletAddress = accounts[0];
+
+
+            // Short address for button
+            const shortAddress =
+                walletAddress.substring(0, 6) +
+                "..." +
+                walletAddress.substring(
+                    walletAddress.length - 4
+                );
+
+
+            // Change button text
+            const button =
+                document.getElementById("connectWallet");
+
+
+            if (button) {
+
+                button.innerText = shortAddress;
+
+                button.classList.remove("btn-success");
+
+                button.classList.add("btn-primary");
+
+            }
+
+
+            // Show success message
+            alertify.success(
+                "MetaMask connected: " + shortAddress
+            );
+
+
+            // Show full address in browser console
+            console.log(
+                "Connected MetaMask wallet:",
+                walletAddress
+            );
+
+
+        } catch (error) {
+
+            console.error(
+                "MetaMask connection error:",
+                error
+            );
+
+
+            if (error.code === 4001) {
+
+                alertify.error(
+                    "You rejected the MetaMask connection."
+                );
+
+            } else {
+
+                alertify.error(
+                    "Could not connect to MetaMask."
+                );
+
+            }
+
+        }
+
+    }
+
+
+    // Connect button event
+    const connectButton =
+        document.getElementById("connectWallet");
+
+
+    if (connectButton) {
+
+        connectButton.addEventListener(
+            "click",
+            connectMetaMask
+        );
+
+    }
+
+
+    // Detect MetaMask account change
+    if (isMetaMaskInstalled()) {
+
+        window.ethereum.on(
+            "accountsChanged",
+            function (accounts) {
+
+                const button =
+                    document.getElementById("connectWallet");
+
+
+                if (accounts.length === 0) {
+
+                    if (button) {
+
+                        button.innerText =
+                            "Connect MetaMask";
+
+                        button.classList.remove(
+                            "btn-primary"
+                        );
+
+                        button.classList.add(
+                            "btn-success"
+                        );
+
+                    }
+
+                    console.log(
+                        "MetaMask disconnected."
+                    );
+
+                    return;
+
+                }
+
+
+                const walletAddress =
+                    accounts[0];
+
+
+                const shortAddress =
+                    walletAddress.substring(0, 6) +
+                    "..." +
+                    walletAddress.substring(
+                        walletAddress.length - 4
+                    );
+
+
+                if (button) {
+
+                    button.innerText =
+                        shortAddress;
+
+                }
+
+
+                console.log(
+                    "MetaMask account changed:",
+                    walletAddress
+                );
+
+            }
+        );
+
+    }
+
+</script>
+
+
+<!-- Alertify JavaScript -->
+<script src="//cdn.jsdelivr.net/npm/alertifyjs@1.13.1/build/alertify.min.js"></script>
+
+
+</body>
+
+</html>

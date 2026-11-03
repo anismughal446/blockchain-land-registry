@@ -1,0 +1,214 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Government Fard Requests
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Request No.</th>
+                            <th>Applicant</th>
+                            <th>Land ID</th>
+                            <th>Land Address</th>
+                            <th>Purpose</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                    {% for i in fard_requests %}
+
+                        <tr>
+
+                            <td>{{ forloop.counter }}</td>
+
+                            <td>
+                                <strong>{{ i.request_no }}</strong>
+                            </td>
+
+                            <td>
+                                {{ i.applicant.username }}
+                            </td>
+
+                            <td>
+                                {{ i.land.id }}
+                            </td>
+
+                            <td>
+                                {{ i.land.address }}
+                            </td>
+
+                            <td>
+                                {{ i.purpose }}
+                            </td>
+
+                            <td>
+
+                                {% if i.status == "pending" %}
+                                    <span class="badge badge-warning">
+                                        Pending
+                                    </span>
+
+                                {% elif i.status == "under_review" %}
+                                    <span class="badge badge-info">
+                                        Under Review
+                                    </span>
+
+                                {% elif i.status == "approved" %}
+                                    <span class="badge badge-success">
+                                        Approved
+                                    </span>
+
+                                {% elif i.status == "rejected" %}
+                                    <span class="badge badge-danger">
+                                        Rejected
+                                    </span>
+
+                                {% elif i.status == "issued" %}
+                                    <span class="badge badge-success">
+                                        Fard Issued
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+                            <td>
+                                {{ i.created_at|date:"Y-m-d H:i" }}
+                            </td>
+
+                            <td>
+
+                                {% if i.status == "pending" %}
+
+                                    <form method="post"
+                                          action="{% url 'government-fard-review' %}">
+
+                                        {% csrf_token %}
+
+                                        <input type="hidden"
+                                               name="request_id"
+                                               value="{{ i.id }}">
+
+                                        <textarea
+                                            name="government_remarks"
+                                            class="form-control mb-2"
+                                            rows="2"
+                                            placeholder="Government remarks (optional)"></textarea>
+
+                                        <button type="submit"
+                                                class="btn btn-info btn-sm">
+                                            Start Review
+                                        </button>
+
+                                    </form>
+
+                                {% elif i.status == "under_review" %}
+
+                                    <span class="text-info d-block mb-2">
+                                        Under Government Review
+                                    </span>
+
+                                    {% if i.government_remarks %}
+                                        <small class="d-block mb-2">
+                                            <strong>Previous Remarks:</strong>
+                                            {{ i.government_remarks }}
+                                        </small>
+                                    {% endif %}
+
+                                    <form method="post"
+                                          action="{% url 'government-fard-decision' %}">
+
+                                        {% csrf_token %}
+
+                                        <input type="hidden"
+                                               name="request_id"
+                                               value="{{ i.id }}">
+
+                                        <textarea
+                                            name="government_remarks"
+                                            class="form-control mb-2"
+                                            rows="2"
+                                            placeholder="Final government remarks"></textarea>
+
+                                        <button type="submit"
+                                                name="decision"
+                                                value="approved"
+                                                class="btn btn-success btn-sm">
+                                            Approve
+                                        </button>
+
+                                        <button type="submit"
+                                                name="decision"
+                                                value="rejected"
+                                                class="btn btn-danger btn-sm">
+                                            Reject
+                                        </button>
+
+                                    </form>
+
+                                {% elif i.status == "approved" %}
+
+                                    <span class="text-success">
+                                        Ready for Fard Issue
+                                    </span>
+
+                                {% elif i.status == "rejected" %}
+
+                                    <span class="text-danger">
+                                        Request Rejected
+                                    </span>
+
+                                {% elif i.status == "issued" %}
+
+                                    <span class="text-success">
+                                        Fard Issued
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="9" class="text-center">
+                                No Fard requests found.
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

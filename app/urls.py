@@ -1,4 +1,9 @@
-from .views import prepare_land_upload, verify_land_upload
+from app.portal_views import RolePortalView, PortalAccessDeniedView
+from .views import (
+    prepare_land_upload,
+    verify_land_upload,
+    GovernmentLandParcelCreate,
+)
 from django.urls import path
 from django.conf import settings
 from django.contrib.auth import views as auth_views
@@ -17,7 +22,7 @@ urlpatterns = [
     ),
 
     path('', Home.as_view(), name='home'), 
-    path('new', NewContract.as_view(), name='new'),
+    # Disabled legacy private-key/property form; use the current land workflow.
     path('register/', Register.as_view(), name='register'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
     path('dashboard/', Dashboard.as_view(), name='dashboard'),
@@ -25,8 +30,77 @@ urlpatterns = [
     path('verify-land/', VerifyLand.as_view(), name='verify-land'),
     path('land-transfer/', LandTransfer.as_view(), name='land-transfer'),
     path('user/dashboard/', UserDashboard.as_view(), name='user-dashboard'),
+    path('user/identity-verification/', identity_verification, name='identity-verification'),
+    path('portal/citizen/', RolePortalView.as_view(portal_key='citizen'), name='citizen-portal'),
+
+    path('portal/patwari/', RolePortalView.as_view(portal_key='patwari'), name='patwari-portal'),
+    path('portal/kanungo/', RolePortalView.as_view(portal_key='kanungo'), name='kanungo-portal'),
+    path('portal/tehsildar/', RolePortalView.as_view(portal_key='tehsildar'), name='tehsildar-portal'),
+    path('portal/government-officer/', RolePortalView.as_view(portal_key='government-officer'), name='government-officer-portal'),
+    path('portal/registrar/', RolePortalView.as_view(portal_key='registrar'), name='registrar-portal'),
+    path('portal/fard/', RolePortalView.as_view(portal_key='fard'), name='fard-portal'),
+    path('portal/auditor/', RolePortalView.as_view(portal_key='auditor'), name='auditor-portal'),
+    path('portal/admin/', RolePortalView.as_view(portal_key='admin'), name='system-admin-portal'),
+    path('portal/access-denied/', PortalAccessDeniedView.as_view(), name='portal-access-denied'),
     path('user/add-user-land/', UserAddLand.as_view(), name='user-add-land'),
     path('user/my-land/', UserMyLand.as_view(), name='my-land'),
+    path(
+        'user/submit-government-workflow/',
+        submit_government_workflow,
+        name='submit-government-workflow',
+    ),
+    path(
+        'government/workflows/',
+        government_workflow_list,
+        name='government-workflow-list',
+    ),
+    path(
+        'government/workflow/<int:pk>/',
+        government_workflow_detail,
+        name='government-workflow-detail',
+    ),
+    path('user/request-fard/', request_fard, name='request-fard'),
+    path(
+        'government/land-records/',
+        GovernmentLandRecordList.as_view(),
+        name='government-land-records'
+    ),
+    path(
+        'government/land-record/<int:pk>/',
+        GovernmentLandRecordDetail.as_view(),
+        name='government-land-record-detail'
+    ),
+    path(
+        'government/land-parcels/',
+        GovernmentLandParcelList.as_view(),
+        name='government-land-parcels'
+    ),
+    path(
+        'government/land-parcel/add/',
+        GovernmentLandParcelCreate.as_view(),
+        name='government-land-parcel-create'
+    ),
+    path(
+        'government/land-parcel/<int:pk>/action/',
+        government_land_parcel_action,
+        name='government-land-parcel-action'
+    ),
+    path(
+        'government/land-parcel/<int:pk>/',
+        GovernmentLandParcelDetail.as_view(),
+        name='government-land-parcel-detail'
+    ),
+    path('government/fard-requests/', GovernmentFardRequests.as_view(), name='government-fard-requests'),
+    path('government/fard-review/', government_fard_review, name='government-fard-review'),
+    path('government/fard-decision/', government_fard_decision, name='government-fard-decision'),
+    path('government/fard-issue/', government_issue_fard, name='government-fard-issue'),
+    path('government/fard-revoke/', government_revoke_fard, name='government-fard-revoke'),
+    path(
+        'fard/verify/',
+        verify_fard,
+        name='verify-fard'
+    ),
+    path('government/fard/<int:pk>/', GovernmentFardDetail.as_view(), name='government-fard-detail'),
     path('user/land-gellery/', UserLandGallery.as_view(), name='land-gellery'),
     path('user/sent-request/', UserSentRequest.as_view(), name='sent-request'),
     path(
@@ -108,4 +182,36 @@ urlpatterns = [
         ),
         name="password_reset_complete",
     ),
+
+    path(
+        'government/court-cases/new/',
+        government_court_case_create,
+        name='government-court-case-create',
+    ),
+    path(
+        'government/court-cases/',
+        government_court_case_list,
+        name='government-court-cases',
+    ),
+    path(
+        'government/court-case/<int:pk>/orders/new/',
+        government_court_order_create,
+        name='government-court-order-create',
+    ),
+    path(
+        'government/court-case/<int:pk>/',
+        government_court_case_detail,
+        name='government-court-case-detail',
+    ),
+    path(
+        'government/court-order/<int:pk>/verify/',
+        verify_government_court_order,
+        name='verify-government-court-order',
+    ),
+    path(
+        'government/court-order/<int:pk>/update/',
+        update_government_court_order,
+        name='update-government-court-order',
+    ),
+
 ]

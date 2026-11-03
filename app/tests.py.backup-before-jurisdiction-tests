@@ -1,0 +1,290 @@
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from django.urls import reverse
+
+from app.models import Land, GovernmentWorkflowCase, GovernmentWorkflowEvent
+
+
+User = get_user_model()
+
+
+class GovernmentWorkflowTests(TestCase):
+    def setUp(self):
+        self.citizen = User.objects.create_user(
+            username="workflow_citizen",
+            password="TestPass123!",
+            wallet="test-wallet-citizen",
+        )
+        self.other_citizen = User.objects.create_user(
+            username="workflow_other",
+            password="TestPass123!",
+            wallet="test-wallet-other",
+        )
+
+        self.land = Land.objects.create(
+            user=self.citizen,
+            area=5,
+            address="Test property, Abbottabad",
+            price=100000,
+            survey_no="TEST-WORKFLOW-001",
+            document=SimpleUploadedFile(
+                "test-document.txt",
+                b"test document",
+                content_type="text/plain",
+            ),
+        )
+
+    def test_citizen_can_submit_own_land_for_review(self):
+        self.client.login(
+            username="workflow_citizen",
+            password="TestPass123!",
+            wallet="test-wallet-citizen",
+        )
+
+        response = self.client.post(
+            reverse("submit-government-workflow"),
+            {
+                "land_id": str(self.land.pk),
+                "citizen_remarks": "Please verify this property.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        workflow = GovernmentWorkflowCase.objects.get(land=self.land)
+        self.assertEqual(workflow.stage, "patwari")
+        self.assertEqual(workflow.status, "in_review")
+        self.assertEqual(workflow.submitted_by, self.citizen)
+        self.assertEqual(
+            workflow.citizen_remarks,
+            "Please verify this property.",
+        )
+        self.assertTrue(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                actor=self.citizen,
+                action="submitted",
+                to_stage="patwari",
+            ).exists()
+        )
+
+    def test_citizen_cannot_submit_another_users_land(self):
+        self.client.login(
+            username="workflow_other",
+            password="TestPass123!",
+            wallet="test-wallet-other",
+        )
+
+        response = self.client.post(
+            reverse("submit-government-workflow"),
+            {"land_id": str(self.land.pk)},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            GovernmentWorkflowCase.objects.filter(land=self.land).exists()
+        )
+        self.assertFalse(
+            GovernmentWorkflowEvent.objects.exists()
+        )
+
+    def test_duplicate_submission_does_not_create_second_case(self):
+        self.client.login(
+            username="workflow_citizen",
+            password="TestPass123!",
+            wallet="test-wallet-citizen",
+        )
+
+        url = reverse("submit-government-workflow")
+        payload = {"land_id": str(self.land.pk)}
+
+        self.client.post(url, payload)
+        self.client.post(url, payload)
+
+        self.assertEqual(
+            GovernmentWorkflowCase.objects.filter(land=self.land).count(),
+            1,
+        )
+        self.assertEqual(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow__land=self.land,
+                action="submitted",
+            ).count(),
+            1,
+        )
+
+    def test_invalid_land_id_does_not_create_workflow(self):
+        self.client.login(
+            username="workflow_citizen",
+            password="TestPass123!",
+            wallet="test-wallet-citizen",
+        )
+
+        response = self.client.post(
+            reverse("submit-government-workflow"),
+            {"land_id": "not-a-number"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(GovernmentWorkflowCase.objects.exists())
+        self.assertFalse(GovernmentWorkflowEvent.objects.exists())
+
+    def create_workflow(self, stage="patwari"):
+        return GovernmentWorkflowCase.objects.create(
+            land=self.land,
+            application_no=f"GLR-TEST-{stage.upper()}-001",
+            stage=stage,
+            status="in_review",
+            submitted_by=self.citizen,
+        )
+
+    def create_workflow_admin(self):
+        return User.objects.create_user(
+            username="workflow_test_admin",
+            password="TestPass123!",
+            wallet="test-wallet-admin",
+            is_staff=True,
+            is_superuser=True,
+        )
+
+    def test_superuser_can_advance_entire_approval_chain(self):
+        admin = self.create_workflow_admin()
+        workflow = self.create_workflow()
+
+        self.client.force_login(admin)
+
+        expected_stages = [
+            ("patwari", "kanungo"),
+            ("kanungo", "tehsildar"),
+            ("tehsildar", "registrar"),
+            ("registrar", "approved"),
+        ]
+
+        for current_stage, next_stage in expected_stages:
+            workflow.refresh_from_db()
+            self.assertEqual(workflow.stage, current_stage)
+            self.assertEqual(workflow.status, "in_review")
+
+            response = self.client.post(
+                reverse(
+                    "government-workflow-detail",
+                    kwargs={"pk": workflow.pk},
+                ),
+                {"action": "approved", "remarks": "Test approval"},
+            )
+
+            self.assertEqual(response.status_code, 302)
+
+            workflow.refresh_from_db()
+            self.assertEqual(workflow.stage, next_stage)
+
+            expected_status = (
+                "approved" if next_stage == "approved" else "in_review"
+            )
+            self.assertEqual(workflow.status, expected_status)
+
+        self.assertEqual(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                action="approved",
+            ).count(),
+            4,
+        )
+
+    def test_rejection_requires_remarks_and_records_event(self):
+        admin = self.create_workflow_admin()
+        workflow = self.create_workflow()
+
+        self.client.force_login(admin)
+        url = reverse(
+            "government-workflow-detail",
+            kwargs={"pk": workflow.pk},
+        )
+
+        response = self.client.post(
+            url,
+            {"action": "rejected", "remarks": ""},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        workflow.refresh_from_db()
+        self.assertEqual(workflow.stage, "patwari")
+        self.assertEqual(workflow.status, "in_review")
+        self.assertFalse(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                action="rejected",
+            ).exists()
+        )
+
+        response = self.client.post(
+            url,
+            {
+                "action": "rejected",
+                "remarks": "Property documents require further verification.",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        workflow.refresh_from_db()
+        self.assertEqual(workflow.stage, "rejected")
+        self.assertEqual(workflow.status, "rejected")
+        self.assertEqual(
+            workflow.official_remarks,
+            "Property documents require further verification.",
+        )
+        self.assertTrue(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                action="rejected",
+                from_stage="patwari",
+                to_stage="rejected",
+            ).exists()
+        )
+
+    def test_return_to_citizen_records_reason_and_event(self):
+        admin = self.create_workflow_admin()
+        workflow = self.create_workflow()
+
+        self.client.force_login(admin)
+        response = self.client.post(
+            reverse(
+                "government-workflow-detail",
+                kwargs={"pk": workflow.pk},
+            ),
+            {
+                "action": "returned",
+                "remarks": "Please provide a clearer property document.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        workflow.refresh_from_db()
+        self.assertEqual(workflow.stage, "returned_to_citizen")
+        self.assertEqual(workflow.status, "returned")
+        self.assertEqual(
+            workflow.official_remarks,
+            "Please provide a clearer property document.",
+        )
+        self.assertTrue(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                action="returned",
+                from_stage="patwari",
+                to_stage="returned_to_citizen",
+            ).exists()
+        )
+
+    def test_regular_citizen_cannot_access_government_workflow_detail(self):
+        workflow = self.create_workflow()
+        self.client.force_login(self.citizen)
+
+        response = self.client.get(
+            reverse(
+                "government-workflow-detail",
+                kwargs={"pk": workflow.pk},
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)

@@ -1,0 +1,561 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+
+<div class="container-fluid fard-verification-page">
+
+    <div class="card shadow mb-4 fard-verification-card">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-file-alt"></i>
+                Fard Verification
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <p class="text-muted">
+                Enter the Fard number to verify the authenticity
+                of an issued land record.
+            </p>
+
+            <form method="get" class="mb-4 fard-verification-form">
+
+                <div class="form-group">
+                    <label for="fard_no">
+                        Fard Number
+                    </label>
+
+                    <input
+                        type="text"
+                        id="fard_no"
+                        name="fard_no"
+                        class="form-control"
+                        value="{{ fard_no }}"
+                        placeholder="Example: FARD-ISSUED-1-307099"
+                        required>
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    <i class="fas fa-search"></i>
+                    Verify Fard
+                </button>
+
+            </form>
+
+
+            {% if verification_status == "valid" %}
+
+                <div class="alert alert-success">
+                    <h5>
+                        <i class="fas fa-check-circle"></i>
+                        Fard Verified Successfully
+                    </h5>
+
+                    <p class="mb-0">
+                        The Fard record, blockchain record, land ID,
+                        and document hash have all been verified.
+                    </p>
+                </div>
+
+
+                <h6 class="font-weight-bold text-primary mb-3">
+                    Fard Details
+                </h6>
+
+                <table class="table table-bordered fard-verification-table">
+
+                    <tr>
+                        <th width="35%">Fard No.</th>
+                        <td>{{ fard.fard_no }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Land ID</th>
+                        <td>{{ fard.land.id }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Survey No.</th>
+                        <td>{{ fard.land.survey_no }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Land Address</th>
+                        <td>{{ fard.land.address }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Area</th>
+                        <td>{{ fard.land.area }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Owner</th>
+                        <td>{{ fard.owner.username }}</td>
+                    </tr>
+
+                    <tr>
+                        <th>Issue Date</th>
+                        <td>
+                            {{ fard.issue_date|date:"Y-m-d H:i" }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Valid Until</th>
+                        <td>
+                            {% if fard.valid_until %}
+                                {{ fard.valid_until|date:"Y-m-d H:i" }}
+                            {% else %}
+                                Not Set
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                </table>
+
+
+                <h6 class="font-weight-bold text-primary mb-3 mt-4">
+                    Blockchain Verification
+                </h6>
+
+                <table class="table table-bordered fard-verification-table">
+
+                    <tr>
+                        <th width="35%">Blockchain Record</th>
+                        <td>
+                            <span class="badge badge-success">
+                                EXISTS
+                            </span>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Blockchain Land ID</th>
+                        <td>
+                            {{ blockchain_result.landId }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Issuer</th>
+                        <td style="word-break: break-all;">
+                            {{ blockchain_result.issuer }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Revoked</th>
+                        <td>
+                            <span class="badge badge-success">
+                                NO
+                            </span>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Blockchain Document Hash</th>
+                        <td style="word-break: break-all;">
+                            {{ blockchain_result.documentHash }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Current PDF SHA-256</th>
+                        <td style="word-break: break-all;">
+                            {{ local_document_hash }}
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th>Document Integrity</th>
+                        <td>
+                            <span class="badge badge-success">
+                                HASH MATCH
+                            </span>
+                        </td>
+                    </tr>
+
+                </table>
+
+
+                {% if fard.blockchain_tx_hash %}
+
+                    <h6 class="font-weight-bold text-primary mb-3 mt-4">
+                        Blockchain Transaction
+                    </h6>
+
+                    <div class="alert alert-light border">
+                        <strong>Transaction Hash:</strong>
+                        <div style="word-break: break-all;">
+                            {{ fard.blockchain_tx_hash }}
+                        </div>
+                    </div>
+
+                {% endif %}
+
+
+            {% elif verification_status == "not_found" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-times-circle"></i>
+                        Fard Not Found
+                    </strong>
+                    <br>
+                    No Fard was found with the supplied Fard number.
+                </div>
+
+
+            {% elif verification_status == "invalid" %}
+
+                <div class="alert alert-warning">
+                    <strong>
+                        <i class="fas fa-exclamation-triangle"></i>
+                        Fard Could Not Be Verified
+                    </strong>
+                    <br>
+                    The Fard exists, but it is not currently in a
+                    verified issued state.
+                </div>
+
+
+            {% elif verification_status == "blockchain_not_found" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-link"></i>
+                        Blockchain Record Not Found
+                    </strong>
+                    <br>
+                    The Fard exists in the application database,
+                    but no corresponding record was found on the
+                    blockchain.
+                </div>
+
+
+            {% elif verification_status == "revoked" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-ban"></i>
+                        Fard Revoked
+                    </strong>
+                    <br>
+                    This Fard has been revoked on the blockchain.
+                </div>
+
+
+            {% elif verification_status == "land_mismatch" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-exclamation-triangle"></i>
+                        Land ID Mismatch
+                    </strong>
+                    <br>
+                    The land ID stored in the application does not
+                    match the land ID stored on the blockchain.
+                </div>
+
+
+            {% elif verification_status == "document_missing" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-file-excel"></i>
+                        Document Missing
+                    </strong>
+                    <br>
+                    The Fard record does not contain a PDF document
+                    to verify.
+                </div>
+
+
+            {% elif verification_status == "document_tampered" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-shield-alt"></i>
+                        Document Integrity Check Failed
+                    </strong>
+                    <br>
+                    The current PDF SHA-256 hash does not match the
+                    hash stored on the blockchain.
+                </div>
+
+
+            {% elif verification_status == "blockchain_error" %}
+
+                <div class="alert alert-danger">
+                    <strong>
+                        <i class="fas fa-exclamation-circle"></i>
+                        Blockchain Verification Error
+                    </strong>
+                    <br>
+                    The Fard could not be verified against the
+                    blockchain at this time.
+
+                    {% if verification_error %}
+                        <hr>
+                        <small>
+                            {{ verification_error }}
+                        </small>
+                    {% endif %}
+                </div>
+
+            {% endif %}
+
+            <!-- Fard Navigation -->
+            {% if fard %}
+                <div class="border-top pt-4 mt-4">
+
+                    <h6 class="font-weight-bold text-primary mb-3">
+                        <i class="fas fa-compass"></i>
+                        Fard Navigation
+                    </h6>
+
+                    <div class="d-flex flex-wrap">
+
+                        <a href="{% url 'government-fard-detail' fard.id %}"
+                           class="btn btn-primary mr-2 mb-2">
+                            <i class="fas fa-file-alt"></i>
+                            Fard Detail
+                        </a>
+
+                        <a href="{% url 'government-fard-requests' %}"
+                           class="btn btn-secondary mr-2 mb-2">
+                            <i class="fas fa-list"></i>
+                            Fard Requests
+                        </a>
+
+                        <a href="{% url 'dashboard' %}"
+                           class="btn btn-outline-secondary mr-2 mb-2">
+                            <i class="fas fa-tachometer-alt"></i>
+                            Dashboard
+                        </a>
+
+                    </div>
+
+                </div>
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<style>
+/* FARD-VERIFICATION-GUI-POLISH-20261103 */
+
+.fard-verification-page {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding-bottom: 30px;
+}
+
+.fard-verification-card {
+    overflow: hidden;
+    border: 1px solid #e5eaf1;
+    border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(31, 45, 61, .07) !important;
+}
+
+.fard-verification-card > .card-header {
+    padding: 20px 24px;
+    background: linear-gradient(115deg, #f7faff, #eef4ff);
+    border-bottom: 1px solid #e2eaf5;
+}
+
+.fard-verification-card > .card-header h6 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #244b83 !important;
+    font-size: 17px;
+    font-weight: 750 !important;
+    letter-spacing: .2px;
+}
+
+.fard-verification-card > .card-header i {
+    font-size: 19px;
+}
+
+.fard-verification-card > .card-body {
+    padding: 26px;
+}
+
+.fard-verification-card > .card-body > p {
+    max-width: 850px;
+    color: #64748b !important;
+    line-height: 1.7;
+}
+
+.fard-verification-form {
+    max-width: 760px;
+    padding: 22px;
+    background: #f8fafc;
+    border: 1px solid #e5eaf1;
+    border-radius: 12px;
+}
+
+.fard-verification-form label {
+    margin-bottom: 9px;
+    color: #26364b;
+    font-weight: 700;
+}
+
+.fard-verification-form .form-control {
+    min-height: 46px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.fard-verification-form .form-control:focus {
+    border-color: #477dcc;
+    box-shadow: 0 0 0 3px rgba(71, 125, 204, .14);
+}
+
+.fard-verification-form .btn {
+    min-height: 42px;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-weight: 700;
+}
+
+.fard-verification-card .btn {
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.fard-verification-card .btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(31, 45, 61, .12);
+}
+
+.fard-verification-card h6.text-primary {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #244b83 !important;
+    font-size: 15px;
+    font-weight: 750 !important;
+}
+
+.fard-verification-table {
+    width: 100%;
+    margin-bottom: 24px;
+    border-color: #e2e8f0;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.fard-verification-table th {
+    width: 35%;
+    min-width: 160px;
+    padding: 13px 15px;
+    color: #334155;
+    background: #f1f5f9;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.fard-verification-table td {
+    padding: 13px 15px;
+    color: #475569;
+    background: #fff;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+.fard-verification-table tr:hover td {
+    background: #f8fbff;
+}
+
+.fard-verification-card .alert {
+    padding: 18px 20px;
+    border-radius: 10px;
+    line-height: 1.65;
+}
+
+.fard-verification-card .alert h5 {
+    margin-bottom: 8px;
+    font-weight: 750;
+}
+
+.fard-verification-card .badge {
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .35px;
+}
+
+.fard-verification-card .border-top {
+    border-color: #e2e8f0 !important;
+}
+
+.fard-verification-card .transaction-hash,
+.fard-verification-card .alert small {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.fard-verification-card a:focus-visible,
+.fard-verification-card button:focus-visible,
+.fard-verification-card input:focus-visible {
+    outline: 3px solid rgba(59, 130, 246, .35);
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .fard-verification-page {
+        padding-right: 10px;
+        padding-left: 10px;
+    }
+
+    .fard-verification-card > .card-header {
+        padding: 16px;
+    }
+
+    .fard-verification-card > .card-body {
+        padding: 16px;
+    }
+
+    .fard-verification-form {
+        padding: 16px;
+    }
+
+    .fard-verification-table {
+        display: block;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .fard-verification-table th,
+    .fard-verification-table td {
+        min-width: 145px;
+    }
+
+    .fard-verification-card .d-flex {
+        gap: 5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fard-verification-card *,
+    .fard-verification-card *::before,
+    .fard-verification-card *::after {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+</style>
+
+{% endblock %}

@@ -20,6 +20,57 @@
     <!-- Custom styles for this template-->
     <link href="{% static 'dash/css/sb-admin-2.min.css' %}" rel="stylesheet">
 
+
+<style>
+body.bg-gradient-primary {
+  background: linear-gradient(135deg, #173b70 0%, #315fa4 55%, #557fc0 100%);
+  min-height: 100vh;
+}
+.portal-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.portal-choice {
+  min-width: 0;
+  min-height: 86px;
+  padding: 10px 4px;
+  border: 1px solid #e1e7f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #35445e;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.portal-choice:hover {
+  transform: translateY(-2px);
+  border-color: #4e73df;
+  box-shadow: 0 5px 14px rgba(30, 60, 110, .12);
+}
+.portal-choice:focus-visible {
+  outline: 3px solid #91b7ff;
+  outline-offset: 2px;
+}
+.portal-choice.is-selected {
+  border: 2px solid #4e73df;
+  background: #eef4ff;
+  color: #244c9a;
+  box-shadow: 0 3px 12px rgba(78, 115, 223, .13);
+}
+.portal-icon { font-size: 1.25rem; color: #4e73df; }
+.portal-name { font-size: .75rem; font-weight: 800; line-height: 1.2; }
+@media (max-width: 420px) {
+  .portal-choice-grid { gap: 5px; }
+  .portal-choice { min-height: 78px; padding: 7px 2px; }
+  .portal-name { font-size: .68rem; }
+}
+</style>
+
 </head>
 
 <body class="bg-gradient-primary">
@@ -41,8 +92,70 @@
                                     <div class="text-center">
                                         <h1 class="h4 text-gray-900 mb-4">Welcome Back!</h1>
                                     </div>
-                                    <form class="user" method="post" accept="{% url 'login' %}">
+                                    
+<div class="portal-picker mb-4">
+  <div class="text-center mb-3">
+    <h2 class="h6 font-weight-bold text-gray-800 mb-1">Choose Your Portal</h2>
+    <p class="small text-muted mb-0">Select a portal before signing in.</p>
+  </div>
+  <div class="portal-choice-grid" id="portal-choice-grid">
+    <button type="button" class="portal-choice is-selected"
+        data-portal="citizen" aria-pressed="true">
+      <span class="portal-icon"><i class="fas fa-user"></i></span>
+      <span class="portal-name">Citizen</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="patwari" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-map-marked-alt"></i></span>
+      <span class="portal-name">Patwari</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="kanungo" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-clipboard-check"></i></span>
+      <span class="portal-name">Kanungo</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="tehsildar" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-landmark"></i></span>
+      <span class="portal-name">Tehsildar</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="government-officer" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-building"></i></span>
+      <span class="portal-name">Govt Officer</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="registrar" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-file-signature"></i></span>
+      <span class="portal-name">Land Registrar</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="fard" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-file-alt"></i></span>
+      <span class="portal-name">Fard Officer</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="auditor" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-search"></i></span>
+      <span class="portal-name">Auditor</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="admin" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-user-shield"></i></span>
+      <span class="portal-name">System Admin</span>
+    </button>
+  </div>
+  <div class="small text-muted text-center mt-2">
+    Staff portals require an authorized account and, where applicable, an active jurisdiction assignment.
+  </div>
+</div>
+
+<form class="user" method="post" action="{% url 'login' %}">
+
+
+
                                         {% csrf_token %}
+<input type="hidden" name="portal" id="selectedPortal" value="citizen">
                                         <div class="form-group">
                                             <input type="text"
                                                     class="form-control form-control-user"
@@ -103,6 +216,26 @@
 
     <!-- Custom scripts for all pages-->
     <script src="{% static 'dash/js/sb-admin-2.min.js' %}"></script>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const cards = document.querySelectorAll(".portal-choice");
+  const selected = document.getElementById("selectedPortal");
+
+  cards.forEach(function (card) {
+    card.addEventListener("click", function () {
+      cards.forEach(function (other) {
+        other.classList.remove("is-selected");
+        other.setAttribute("aria-pressed", "false");
+      });
+      card.classList.add("is-selected");
+      card.setAttribute("aria-pressed", "true");
+      selected.value = card.dataset.portal;
+    });
+  });
+});
+</script>
 
 </body>
 

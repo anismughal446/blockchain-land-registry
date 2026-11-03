@@ -1,0 +1,189 @@
+{% extends 'user/base.html' %}
+{% block content %}
+{% load static %}
+<!-- Content Wrapper -->
+<div id="content-wrapper" class="d-flex flex-column">
+
+    <!-- Main Content -->
+    <div id="content">
+
+        <!-- Topbar -->
+        <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
+            <h1 class="h3 mb-0 text-gray-800" style="text-align: center;">Dashboard</h1>
+        </nav>
+        <!-- End of Topbar -->
+
+        <!-- Begin Page Content -->
+        <div class="container-fluid" style="background-color: white;">
+
+            <!-- Content Row -->
+            <div class="row" >
+                {% for i in object_list %}
+                <!-- Earnings (Monthly) Card Example -->
+                <div class="col-xl-4 col-md-6 mb-4">
+                    <div class="container mt-3">
+                        <div class="card" style="width:400px">
+                          <img class="card-img-top" src="{% static 'assets/landimg.jpg' %}" alt="Card image" style="width:100%">
+                          <div class="card-body">
+                            <h6 class="card-title">{% if i.verfy %}Verified{% endif %}</h6>
+                            <h3 style="color:black">{{i.area}}Sq.Ft</h3>
+                            <p class="card-text">{{i.address}}</p>
+                            <p>Price: {{i.price}}</p>
+                            <p>On Sale: {{i.for_sell}}</p>
+                            <hr>
+                            <div class="mt-3">
+                                <h6 class="text-primary">Government Land Verification</h6>
+
+                                {% if i.government_workflow %}
+                                    <p class="mb-1">
+                                        <strong>Application:</strong>
+                                        {{ i.government_workflow.application_no }}
+                                    </p>
+                                    <p class="mb-1">
+                                        <strong>Stage:</strong>
+                                        {{ i.government_workflow.get_stage_display }}
+                                    </p>
+                                    <p class="mb-2">
+                                        <strong>Status:</strong>
+                                        {{ i.government_workflow.get_status_display }}
+                                    </p>
+
+                                    {% if i.government_workflow.official_remarks %}
+                                        <p class="text-muted">
+                                            <strong>Official remarks:</strong>
+                                            {{ i.government_workflow.official_remarks }}
+                                        </p>
+                                    {% endif %}
+
+                                    {% if i.government_workflow.status == "returned" %}
+                                        <form method="post"
+                                              action="{% url 'submit-government-workflow' %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="land_id" value="{{ i.id }}">
+                                            <label for="citizen-remarks-{{ i.id }}">
+                                                Correction / resubmission remarks
+                                            </label>
+                                            <textarea class="form-control mb-2"
+                                                      id="citizen-remarks-{{ i.id }}"
+                                                      name="citizen_remarks"
+                                                      rows="2"></textarea>
+                                            <button type="submit" class="btn btn-warning">
+                                                Resubmit for Review
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                {% else %}
+                                    <form method="post"
+                                          action="{% url 'submit-government-workflow' %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="land_id" value="{{ i.id }}">
+                                        <label for="citizen-remarks-{{ i.id }}">
+                                            Remarks (optional)
+                                        </label>
+                                        <textarea class="form-control mb-2"
+                                                  id="citizen-remarks-{{ i.id }}"
+                                                  name="citizen_remarks"
+                                                  rows="2"
+                                                  placeholder="Add any information for the reviewing officer"></textarea>
+                                        <button type="submit" class="btn btn-primary">
+                                            Submit for Government Review
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+
+                            {% if i.verfy %}
+                                {% if i.for_sell %}
+                                <form method="post" action="{% url 'my-land' %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="land_id" value="{{ i.id }}">
+                                    <input type="hidden" name="status" value="0">
+                                    <button type="submit" class="btn btn-primary">Remove from sale</button>
+                                </form>
+                                {% else %}
+                                <form method="post" action="{% url 'my-land' %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="land_id" value="{{ i.id }}">
+                                    <input type="hidden" name="status" value="1">
+                                    <button type="submit" class="btn btn-primary">Add on sale</button>
+                                </form>
+                                {% endif %}
+                            {% else %}
+                                <p class="text-muted">Marketplace actions are available after existing land verification.</p>
+                            {% endif %}
+
+                            <hr>
+
+                            <div class="mt-3">
+                                <h6 class="text-primary">Government Fard</h6>
+
+                                {% with fard_requests=i.fard_requests.all %}
+                                    {% if fard_requests %}
+                                        {% with latest=fard_requests.0 %}
+                                            <p class="mb-2">
+                                                <strong>Status:</strong>
+                                                {{ latest.get_status_display }}
+                                            </p>
+
+                                            <p class="mb-2">
+                                                <strong>Reference:</strong>
+                                                {{ latest.request_no }}
+                                            </p>
+
+                                            {% if latest.status == "pending" %}
+                                                <span class="badge badge-warning">
+                                                    Pending Government Review
+                                                </span>
+                                            {% elif latest.status == "under_review" %}
+                                                <span class="badge badge-info">
+                                                    Under Review
+                                                </span>
+                                            {% elif latest.status == "approved" %}
+                                                <span class="badge badge-success">
+                                                    Approved
+                                                </span>
+                                            {% elif latest.status == "issued" %}
+                                                <span class="badge badge-success">
+                                                    Fard Issued
+                                                </span>
+                                            {% elif latest.status == "rejected" %}
+                                                <span class="badge badge-danger">
+                                                    Rejected
+                                                </span>
+                                            {% endif %}
+                                        {% endwith %}
+                                    {% else %}
+                                        {% if i.verfy %}
+                                            <form method="post"
+                                                  action="{% url 'request-fard' %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="land_id" value="{{ i.id }}">
+                                                <input type="hidden" name="purpose" value="Ownership Record">
+                                                <button type="submit" class="btn btn-info">
+                                                    <i class="fas fa-file-alt"></i>
+                                                    Request Fard
+                                                </button>
+                                            </form>
+                                        {% else %}
+                                            <p class="text-muted">
+                                                Fard requests are available after land verification.
+                                            </p>
+                                        {% endif %}
+                                    {% endif %}
+                                {% endwith %}
+                            </div>
+
+                          </div>
+                        </div>
+                        <br>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+        </div>
+        <!-- /.container-fluid -->
+    </div>
+    <!-- End of Main Content -->
+
+    {% endblock %}

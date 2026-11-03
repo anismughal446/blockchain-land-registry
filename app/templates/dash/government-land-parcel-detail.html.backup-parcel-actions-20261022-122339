@@ -1,0 +1,593 @@
+{% extends "dash/base.html" %}
+
+{% block title %}Government Land Parcel{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <!-- Page Heading -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">Government Land Parcel</h1>
+            <p class="mb-0 text-muted">
+                Complete official parcel and ownership information.
+            </p>
+        </div>
+
+        <a
+            href="{% url 'government-land-parcels' %}"
+            class="btn btn-primary btn-sm"
+        >
+            <i class="fas fa-arrow-left fa-sm mr-1"></i>
+            Back to Parcels
+        </a>
+    </div>
+
+    <!-- Parcel Identity -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-map-marked-alt mr-1"></i>
+                Parcel Identity
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Official Parcel Number
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.official_parcel_no }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Status
+                    </label>
+                    <div class="pt-2">
+                        {% if parcel.status == "active" %}
+                            <span class="badge badge-success">
+                                Active
+                            </span>
+                        {% elif parcel.status == "blocked" %}
+                            <span class="badge badge-danger">
+                                Blocked
+                            </span>
+                        {% elif parcel.status == "disputed" %}
+                            <span class="badge badge-warning">
+                                Disputed
+                            </span>
+                        {% elif parcel.status == "transferred" %}
+                            <span class="badge badge-info">
+                                Transferred
+                            </span>
+                        {% else %}
+                            <span class="badge badge-secondary">
+                                {{ parcel.get_status_display }}
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Khasra Number
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.khasra_no|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Khata Number
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.khata_no|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Khatoni Number
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.khatoni_no|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Land Type
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.land_type|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-3 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Area
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.area|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-3 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Area Unit
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.area_unit|default:"—" }}
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Administrative Area -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-location-dot mr-1"></i>
+                Administrative Area
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            {% if parcel.administrative_area %}
+
+                <div class="row">
+
+                    <div class="col-md-6 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Area Name
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.administrative_area.name }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Area Type
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.administrative_area.get_area_type_display }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Area Code
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.administrative_area.code|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Source
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.administrative_area.source|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Source Version
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.administrative_area.source_version|default:"—" }}
+                        </div>
+                    </div>
+
+                </div>
+
+            {% else %}
+
+                <p class="text-muted mb-0">
+                    No administrative area is linked to this parcel.
+                </p>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+    <!-- Government Verification -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-shield-alt mr-1"></i>
+                Government Verification
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Verification Status
+                    </label>
+
+                    <div class="pt-2">
+                        {% if parcel.government_verified %}
+                            <span class="badge badge-success">
+                                <i class="fas fa-check mr-1"></i>
+                                Government Verified
+                            </span>
+                        {% else %}
+                            <span class="badge badge-secondary">
+                                Not Government Verified
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Verification Date
+                    </label>
+
+                    <div class="form-control bg-light">
+                        {% if parcel.verification_date %}
+                            {{ parcel.verification_date|date:"d M Y, h:i A" }}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Linked Application Land -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-link mr-1"></i>
+                Linked Application Land
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            {% if parcel.application_land %}
+
+                <div class="row">
+
+                    <div class="col-md-4 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Land ID
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.application_land.id }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-4 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Survey Number
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.application_land.survey_no|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-4 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Owner
+                        </label>
+                        <div class="form-control bg-light">
+                            {% if parcel.application_land.user %}
+                                {{ parcel.application_land.user.username }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Address
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.application_land.address|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Area
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.application_land.area|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 mb-3">
+                        <label class="font-weight-bold text-gray-700">
+                            Price
+                        </label>
+                        <div class="form-control bg-light">
+                            {{ parcel.application_land.price|default:"—" }}
+                        </div>
+                    </div>
+
+                </div>
+
+            {% else %}
+
+                <p class="text-muted mb-0">
+                    This government parcel is not linked to an application land record.
+                </p>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+    <!-- Ownership Records -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex align-items-center justify-content-between">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-users mr-1"></i>
+                Ownership Records
+            </h6>
+
+            <span class="badge badge-primary">
+                {{ parcel.ownership_records.all|length }} Records
+            </span>
+        </div>
+
+        <div class="card-body">
+
+            {% if parcel.ownership_records.all %}
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead class="thead-light">
+                            <tr>
+                                <th>Owner Name</th>
+                                <th>CNIC</th>
+                                <th>Ownership Type</th>
+                                <th>Share</th>
+                                <th>Current</th>
+                                <th>Verified</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for ownership in parcel.ownership_records.all %}
+                            <tr>
+                                <td>
+                                    <strong>{{ ownership.owner_name }}</strong>
+                                </td>
+
+                                <td>
+                                    {% if ownership.owner_cnic %}
+                                        {{ ownership.owner_cnic }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {{ ownership.get_ownership_type_display }}
+                                </td>
+
+                                <td>
+                                    {% if ownership.share_percentage %}
+                                        {{ ownership.share_percentage }}%
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if ownership.is_current %}
+                                        <span class="badge badge-success">
+                                            Current
+                                        </span>
+                                    {% else %}
+                                        <span class="badge badge-secondary">
+                                            Historical
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if ownership.government_verified %}
+                                        <span class="badge badge-success">
+                                            Verified
+                                        </span>
+                                    {% else %}
+                                        <span class="badge badge-secondary">
+                                            Not Verified
+                                        </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="text-center py-4">
+                    <i class="fas fa-users fa-3x text-gray-300 mb-3"></i>
+
+                    <h6 class="text-gray-700">
+                        No Ownership Records
+                    </h6>
+
+                    <p class="text-muted mb-0">
+                        No ownership records are currently associated with this parcel.
+                    </p>
+                </div>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+    <!-- Audit History -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex align-items-center justify-content-between">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-history mr-1"></i>
+                Audit History
+            </h6>
+            <span class="badge badge-primary">
+                {{ parcel.audit_logs.all|length }} Records
+            </span>
+        </div>
+
+        <div class="card-body">
+            {% for audit in parcel.audit_logs.all %}
+                <div class="border-left-primary pl-3 mb-4">
+
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div>
+                            <span class="font-weight-bold text-gray-800">
+                                {{ audit.get_action_display }}
+                            </span>
+
+                            {% if audit.action == "verified" %}
+                                <span class="badge badge-success ml-2">Verified</span>
+                            {% elif audit.action == "blocked" or audit.action == "disputed" %}
+                                <span class="badge badge-danger ml-2">
+                                    {{ audit.get_action_display }}
+                                </span>
+                            {% elif audit.action == "transferred" %}
+                                <span class="badge badge-primary ml-2">Transferred</span>
+                            {% elif audit.action == "updated" %}
+                                <span class="badge badge-info ml-2">Updated</span>
+                            {% else %}
+                                <span class="badge badge-secondary ml-2">
+                                    {{ audit.get_action_display }}
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        <small class="text-muted">
+                            {{ audit.created_at|date:"d M Y, h:i A" }}
+                        </small>
+                    </div>
+
+                    <div class="small mb-2">
+                        <strong>Performed By:</strong>
+                        {% if audit.performed_by %}
+                            {{ audit.performed_by.username }}
+                            {% if audit.performed_by.get_full_name %}
+                                — {{ audit.performed_by.get_full_name }}
+                            {% endif %}
+                        {% else %}
+                            System
+                        {% endif %}
+                    </div>
+
+                    {% if audit.reason %}
+                        <div class="small mb-2">
+                            <strong>Reason:</strong>
+                            {{ audit.reason }}
+                        </div>
+                    {% endif %}
+
+                    {% if audit.blockchain_tx_hash %}
+                        <div class="small mb-2">
+                            <strong>Blockchain TX:</strong>
+                            <code>{{ audit.blockchain_tx_hash }}</code>
+                        </div>
+                    {% endif %}
+
+                    {% if audit.notes %}
+                        <div class="small text-muted">
+                            <strong>Notes:</strong>
+                            {{ audit.notes }}
+                        </div>
+                    {% endif %}
+
+                </div>
+            {% empty %}
+                <div class="text-center py-4 text-muted">
+                    <i class="fas fa-history fa-2x mb-2"></i>
+                    <p class="mb-0">
+                        No audit history is available for this parcel.
+                    </p>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Source and Remarks -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-file-alt mr-1"></i>
+                Source & Remarks
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Source
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.source|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="font-weight-bold text-gray-700">
+                        Source Version
+                    </label>
+                    <div class="form-control bg-light">
+                        {{ parcel.source_version|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <label class="font-weight-bold text-gray-700">
+                        Remarks
+                    </label>
+
+                    <div class="border rounded p-3 bg-light">
+                        {% if parcel.remarks %}
+                            {{ parcel.remarks|linebreaksbr }}
+                        {% else %}
+                            <span class="text-muted">No remarks.</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

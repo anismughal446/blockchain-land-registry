@@ -1,0 +1,303 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+
+<!-- Dashboard Header -->
+<div class="container-fluid">
+
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">
+            Government Land Management Dashboard
+        </h1>
+    </div>
+
+    <!-- ================================================= -->
+    <!-- LIVE STATISTICS -->
+    <!-- ================================================= -->
+
+    <div class="row">
+
+        <!-- Users -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Users
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ total_users|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Land -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Land Records
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ total_land|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Verified Land -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Land Verified
+                    </div>
+
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ verified_land|default:0 }}
+                    </div>
+
+                    <div class="small text-gray-600 mt-1">
+                        {{ verified_land_percent|default:0 }}% verified
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Transfers -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Ownership Transfers
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ transferred|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- GOVERNMENT RECORD STATISTICS -->
+    <!-- ================================================= -->
+
+    <div class="row">
+
+        <!-- Official Land Records -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Official Land Records
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ official_land_records|default:0 }}
+                    </div>
+                    <div class="small text-gray-600">
+                        {{ government_verified_records|default:0 }} government verified
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Government Parcels -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <a
+                href="{% url 'government-land-parcels' %}"
+                class="text-decoration-none"
+            >
+                <div class="card border-left-primary shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                            Government Parcels
+                        </div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">
+                            {{ government_parcels|default:0 }}
+                        </div>
+                        <div class="small text-muted mt-1">
+                            <i class="fas fa-arrow-right fa-sm"></i>
+                            View parcel registry
+                        </div>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <!-- Current Ownership -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Current Ownership
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ current_ownerships|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Administrative Areas -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Administrative Areas
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ administrative_areas|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- FARD STATISTICS -->
+    <!-- ================================================= -->
+
+    <div class="row">
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-gray-600 text-uppercase mb-1">
+                        Fard Requests
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ fard_requests|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-gray-600 text-uppercase mb-1">
+                        Issued Fards
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ fards|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-gray-600 text-uppercase mb-1">
+                        Fard Audit Logs
+                    </div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ fard_audit_logs|default:0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- ================================================= -->
+    <!-- GOVERNMENT MODULES -->
+    <!-- ================================================= -->
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Government Modules
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'government-land-records' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-landmark mr-1"></i>
+                        Official Land Records
+                    </a>
+                </div>
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'government-fard-requests' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-file-alt mr-1"></i>
+                        Fard Requests
+                    </a>
+                </div>
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'verify-land' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-check-circle mr-1"></i>
+                        Verify Land
+                    </a>
+                </div>
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'verify-user' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-user-check mr-1"></i>
+                        Verify Users
+                    </a>
+                </div>
+
+            </div>
+
+            <div class="row">
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'land-transfer' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-exchange-alt mr-1"></i>
+                        Transfer Ownership
+                    </a>
+                </div>
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'transfer-history' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-history mr-1"></i>
+                        Transfer History
+                    </a>
+                </div>
+
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="{% url 'verify-fard' %}"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-search mr-1"></i>
+                        Verify Fard
+                    </a>
+                </div>
+
+                {% if user.is_staff or user.is_superuser %}
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <a href="/admin/"
+                       class="btn btn-primary btn-block">
+                        <i class="fas fa-user-shield mr-1"></i>
+                        Admin Panel
+                    </a>
+                </div>
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,288 @@
+{% extends "dash/base.html" %}
+
+{% block title %}Add Government Land Parcel{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">Add Government Land Parcel</h1>
+            <p class="mb-0 text-muted">
+                Register an official government land parcel in the registry.
+            </p>
+        </div>
+
+        <a href="{% url 'government-land-parcels' %}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left mr-1"></i>
+            Back to Parcels
+        </a>
+    </div>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="row">
+
+            <div class="col-lg-8">
+
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-map-marked-alt mr-1"></i>
+                            Parcel Identity
+                        </h6>
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="form-group">
+                            <label for="{{ form.official_parcel_no.id_for_label }}">
+                                Official Parcel Number
+                            </label>
+                            {{ form.official_parcel_no }}
+                            {% for error in form.official_parcel_no.errors %}
+                                <small class="text-danger d-block">{{ error }}</small>
+                            {% endfor %}
+                            <small class="form-text text-muted">
+                                Must be unique in the government parcel registry.
+                            </small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="{{ form.administrative_area.id_for_label }}">
+                                Administrative Area
+                            </label>
+                            {{ form.administrative_area }}
+                            {% for error in form.administrative_area.errors %}
+                                <small class="text-danger d-block">{{ error }}</small>
+                            {% endfor %}
+                        </div>
+
+                        <div class="row">
+
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="{{ form.khasra_no.id_for_label }}">
+                                        Khasra No.
+                                    </label>
+                                    {{ form.khasra_no }}
+                                    {% for error in form.khasra_no.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="{{ form.khata_no.id_for_label }}">
+                                        Khata No.
+                                    </label>
+                                    {{ form.khata_no }}
+                                    {% for error in form.khata_no.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="{{ form.khatoni_no.id_for_label }}">
+                                        Khatoni No.
+                                    </label>
+                                    {{ form.khatoni_no }}
+                                    {% for error in form.khatoni_no.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <div class="row">
+
+                            <div class="col-md-8">
+                                <div class="form-group">
+                                    <label for="{{ form.land_type.id_for_label }}">
+                                        Land Type
+                                    </label>
+                                    {{ form.land_type }}
+                                    {% for error in form.land_type.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="{{ form.status.id_for_label }}">
+                                        Status
+                                    </label>
+                                    {{ form.status }}
+                                    {% for error in form.status.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <div class="row">
+
+                            <div class="col-md-8">
+                                <div class="form-group">
+                                    <label for="{{ form.area.id_for_label }}">
+                                        Parcel Area
+                                    </label>
+                                    {{ form.area }}
+                                    {% for error in form.area.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="{{ form.area_unit.id_for_label }}">
+                                        Area Unit
+                                    </label>
+                                    {{ form.area_unit }}
+                                    {% for error in form.area_unit.errors %}
+                                        <small class="text-danger d-block">{{ error }}</small>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-database mr-1"></i>
+                            Source Information
+                        </h6>
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="form-group">
+                            <label for="{{ form.source.id_for_label }}">
+                                Official Source / Department
+                            </label>
+                            {{ form.source }}
+                            {% for error in form.source.errors %}
+                                <small class="text-danger d-block">{{ error }}</small>
+                            {% endfor %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="{{ form.source_version.id_for_label }}">
+                                Source Version
+                            </label>
+                            {{ form.source_version }}
+                            {% for error in form.source_version.errors %}
+                                <small class="text-danger d-block">{{ error }}</small>
+                            {% endfor %}
+                        </div>
+
+                        <div class="form-group mb-0">
+                            <label for="{{ form.remarks.id_for_label }}">
+                                Official Remarks
+                            </label>
+                            {{ form.remarks }}
+                            {% for error in form.remarks.errors %}
+                                <small class="text-danger d-block">{{ error }}</small>
+                            {% endfor %}
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="col-lg-4">
+
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-link mr-1"></i>
+                            Application Land Link
+                        </h6>
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="form-group">
+                            <label for="{{ form.application_land.id_for_label }}">
+                                Application Land
+                            </label>
+                            {{ form.application_land }}
+                            {% for error in form.application_land.errors %}
+                                <small class="text-danger d-block">{{ error }}</small>
+                            {% endfor %}
+                            <small class="form-text text-muted">
+                                Optional. Link this official parcel to an existing application land record.
+                            </small>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-shield-alt mr-1"></i>
+                            Verification Workflow
+                        </h6>
+                    </div>
+
+                    <div class="card-body">
+                        <p class="text-muted mb-3">
+                            New parcels are created as unverified records.
+                            Government verification should be performed through the authorized verification workflow.
+                        </p>
+
+                        <div class="alert alert-info mb-0">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            <strong>Security:</strong>
+                            Verification status and verification date are not editable from this creation form.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card shadow mb-4">
+                    <div class="card-body">
+
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fas fa-save mr-1"></i>
+                            Save Government Parcel
+                        </button>
+
+                        <a
+                            href="{% url 'government-land-parcels' %}"
+                            class="btn btn-secondary btn-block"
+                        >
+                            <i class="fas fa-times mr-1"></i>
+                            Cancel
+                        </a>
+
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </form>
+
+</div>
+{% endblock %}

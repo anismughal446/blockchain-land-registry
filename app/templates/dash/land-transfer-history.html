@@ -2,10 +2,125 @@
 
 {% block content %}
 
-<div class="container-fluid">
+
+<style>
+/* ADMIN-TRANSFER-HISTORY-GUI-POLISH-20261102 */
+
+.transfer-history-page {
+    padding-top: 1rem;
+}
+
+.transfer-history-page .transfer-history-card {
+    border: 1px solid #e5eaf2;
+    border-radius: 13px;
+    overflow: hidden;
+    box-shadow: 0 5px 20px rgba(31, 45, 61, 0.06) !important;
+}
+
+.transfer-history-page .transfer-history-card .card-header {
+    padding: 1.1rem 1.25rem;
+    background: #f8faff;
+    border-bottom: 1px solid #e5eaf2;
+}
+
+.transfer-history-page .transfer-history-card.completed .card-header {
+    border-left: 4px solid #1cc88a;
+}
+
+.transfer-history-page .transfer-history-card.pending .card-header {
+    border-left: 4px solid #f6c23e;
+}
+
+.transfer-history-page .transfer-history-card h6 {
+    font-size: 1rem;
+    font-weight: 700 !important;
+}
+
+.transfer-history-page .transfer-history-card .card-body {
+    padding: 1.25rem;
+}
+
+.transfer-history-page .transfer-history-table {
+    min-width: 1050px;
+    margin-bottom: 0;
+    border-color: #e5eaf2;
+}
+
+.transfer-history-page .transfer-history-table thead th {
+    padding: 0.85rem 0.75rem;
+    background: #f3f6fb;
+    color: #394b64;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.transfer-history-page .transfer-history-table tbody td {
+    padding: 0.85rem 0.75rem;
+    vertical-align: middle;
+    color: #475569;
+}
+
+.transfer-history-page .transfer-history-table tbody tr:hover {
+    background: #f8faff;
+}
+
+.transfer-history-page .transfer-history-table .badge {
+    display: inline-block;
+    padding: 0.45rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: normal;
+}
+
+.transfer-history-page .transaction-hash {
+    display: inline-block;
+    max-width: 210px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    color: #52627a;
+    line-height: 1.5;
+}
+
+.transfer-history-page .transfer-history-empty {
+    padding: 2rem 1rem !important;
+    color: #64748b !important;
+    background: #fafbfe;
+    font-weight: 600;
+}
+
+.transfer-history-page .table-responsive {
+    border-radius: 8px;
+}
+
+@media (max-width: 767px) {
+    .transfer-history-page .transfer-history-card .card-header,
+    .transfer-history-page .transfer-history-card .card-body {
+        padding: 1rem;
+    }
+
+    .transfer-history-page .transfer-history-table {
+        min-width: 1050px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .transfer-history-page *,
+    .transfer-history-page *::before,
+    .transfer-history-page *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+</style>
+
+
+<div class="container-fluid transfer-history-page">
 
     <!-- ================= COMPLETED TRANSFERS ================= -->
-    <div class="card shadow mb-4">
+    <div class="card shadow mb-4 transfer-history-card completed">
         <div class="card-header py-3">
             <h6 class="m-0 font-weight-bold text-success">
                 Completed Land Transfers
@@ -15,7 +130,7 @@
         <div class="card-body">
 
             <div class="table-responsive">
-                <table class="table table-bordered">
+                <table class="table table-bordered transfer-history-table">
 
                     <thead>
                         <tr>
@@ -52,7 +167,7 @@
 
                             <td>
                                 {% if i.tx_hash %}
-                                    <small>{{ i.tx_hash }}</small>
+                                    <small class="transaction-hash">{{ i.tx_hash }}</small>
                                 {% else %}
                                     Not available
                                 {% endif %}
@@ -66,7 +181,7 @@
 
                             <td>
                                 {% if i.transfer_tx_hash %}
-                                    <small>{{ i.transfer_tx_hash }}</small>
+                                    <small class="transaction-hash">{{ i.transfer_tx_hash }}</small>
                                 {% else %}
                                     Completed (Legacy Record)
                                 {% endif %}
@@ -76,7 +191,7 @@
                     {% empty %}
 
                         <tr>
-                            <td colspan="10" class="text-center">
+                            <td colspan="10" class="text-center transfer-history-empty">
                                 No completed land transfers found.
                             </td>
                         </tr>
@@ -92,7 +207,7 @@
 
 
     <!-- ================= PENDING TRANSFERS ================= -->
-    <div class="card shadow mb-4">
+    <div class="card shadow mb-4 transfer-history-card pending">
         <div class="card-header py-3">
             <h6 class="m-0 font-weight-bold text-warning">
                 Pending Land Transfers
@@ -102,7 +217,7 @@
         <div class="card-body">
 
             <div class="table-responsive">
-                <table class="table table-bordered">
+                <table class="table table-bordered transfer-history-table">
 
                     <thead>
                         <tr>
@@ -139,7 +254,7 @@
 
                             <td>
                                 {% if i.tx_hash %}
-                                    <small>{{ i.tx_hash }}</small>
+                                    <small class="transaction-hash">{{ i.tx_hash }}</small>
                                 {% else %}
                                     Not available
                                 {% endif %}
@@ -159,7 +274,7 @@
                     {% empty %}
 
                         <tr>
-                            <td colspan="10" class="text-center">
+                            <td colspan="10" class="text-center transfer-history-empty">
                                 No pending land transfers found.
                             </td>
                         </tr>

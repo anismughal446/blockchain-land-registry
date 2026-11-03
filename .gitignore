@@ -34,3 +34,13 @@ dist/
 
 # Local/runtime files
 *.pid
+
+# Production/local environment secrets
+.env.production
+.env.production.local
+.env.*.local
+
+# Environment backup files may contain historical secrets
+.env.backup*
+.env.before-*
+data/administrative/

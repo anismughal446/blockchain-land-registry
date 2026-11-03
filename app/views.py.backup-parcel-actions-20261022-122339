@@ -1,0 +1,4218 @@
+from .forms import GovernmentLandParcelForm
+import json
+import random
+import os
+import logging
+
+from web3 import Web3
+from web3.exceptions import TransactionNotFound
+
+from django.conf import settings
+from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.core.files.base import ContentFile
+from django.shortcuts import render, redirect, reverse, get_object_or_404
+from django.views.generic.base import TemplateView
+from django.views.generic import ListView, DetailView
+from django.views.generic.edit import CreateView
+from django.urls import reverse_lazy
+from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
+from django.contrib import messages
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.views import LoginView
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.decorators import login_required
+from django.utils import timezone
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.views import LoginView
+
+from app import models
+from app.government_access import (
+    has_area_access,
+    has_land_area_access,
+    scope_queryset_by_area,
+    scope_land_related_queryset,
+)
+
+
+logger = logging.getLogger(__name__)
+
+
+class SuperuserRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Temporary protection until full RBAC is implemented."""
+
+    def test_func(self):
+        return self.request.user.is_superuser
+
+
+def user_has_government_role(user, *roles):
+    """
+    Return True when the authenticated user is a superuser or
+    belongs to at least one of the supplied government roles.
+
+    Superusers retain full administrative access.
+    Normal users must explicitly belong to an authorized group.
+    """
+    if not user.is_authenticated:
+        return False
+
+    if user.is_superuser:
+        return True
+
+    return user.groups.filter(
+        name__in=roles
+    ).exists()
+
+
+from .forms import SignUpForm
+from .utils import (
+    web3_is_connected,
+    deploy,
+    upload_property,
+    property_detail,
+    verify_wallet_address,
+    transfer_property,
+)
+
+from .fard_blockchain import (
+    verify_fard as verify_fard_on_blockchain,
+    calculate_document_hash_hex,
+    register_fard,
+    revoke_fard,
+)
+
+from .fard_pdf import generate_fard_pdf
+
+
+# =========================================================
+# HOME
+# =========================================================
+
+class Home(TemplateView):
+    template_name = 'index.html'
+
+
+# =========================================================
+# LOGIN
+# =========================================================
+
+class CustomLoginView(LoginView):
+    template_name = "registration/login.html"
+    redirect_authenticated_user = True
+
+    def get_success_url(self):
+        from app.portal_views import authorized_portal_for_user
+
+        requested = self.request.POST.get("portal", "")
+        portal = authorized_portal_for_user(self.request.user, requested=requested)
+
+        if portal == "access-denied":
+            return "/portal/access-denied/"
+        return {
+            "admin": "/portal/admin/",
+            "citizen": "/portal/citizen/",
+            "patwari": "/portal/patwari/",
+            "kanungo": "/portal/kanungo/",
+            "tehsildar": "/portal/tehsildar/",
+            "government-officer": "/portal/government-officer/",
+            "registrar": "/portal/registrar/",
+            "fard": "/portal/fard/",
+            "auditor": "/portal/auditor/",
+        }.get(portal, "/portal/access-denied/")
+class Register(CreateView):
+    form_class = SignUpForm
+    success_url = reverse_lazy('login')
+    template_name = "register.html"
+
+    def get_context_data(self, **kwargs):
+        data = super().get_context_data(**kwargs)
+        data['web3'] = True
+        return data
+
+
+# =========================================================
+# TRANSACTION
+# =========================================================
+
+class Transaction(LoginRequiredMixin, TemplateView):
+    template_name = 'transaction.html'
+
+    def get_context_data(self, **kwargs):
+        context = super(Transaction, self).get_context_data(**kwargs)
+
+        context['transaction'] = models.Property.objects.filter(
+            user_id=self.request.user.id
+        )
+
+        return context
+
+
+# =========================================================
+# TRANSFER CONTRACT
+# =========================================================
+
+class TransferContract(LoginRequiredMixin, TemplateView):
+    template_name = 'transfer_contract.html'
+
+
+# =========================================================
+# NEW CONTRACT
+# =========================================================
+
+class NewContract(LoginRequiredMixin, TemplateView):
+    template_name = 'add.html'
+
+    def get_context_data(self, **kwargs):
+        context = super(NewContract, self).get_context_data(**kwargs)
+
+        # context['is_connected'] = w3.isConnected()
+
+        return context
+
+    def post(self, request):
+        account = request.POST.get('account')
+        private_key = request.POST.get('p_key')
+        value = request.POST.get('value')
+        gas = request.POST.get('gas')
+        gas_price = request.POST.get('gas_price')
+
+        try:
+            # Blockchain code will be connected later.
+
+            my = models.Property(
+                user_id=self.request.user.id,
+                account=account,
+                private_key=private_key,
+                value=value,
+                gas=gas,
+                gas_price=gas_price
+            )
+
+            my.save()
+
+        except Exception as e:
+            return render(
+                self.request,
+                'new_contract.html',
+                {
+                    'msg': 'error while creating property'
+                }
+            )
+
+        return redirect(reverse('home'))
+
+
+# =========================================================
+# DASHBOARD
+# =========================================================
+
+class Dashboard(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
+    template_name = 'dash/index.html'
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Government Officer",
+            "Land Registrar",
+            "Fard Officer",
+            "Auditor",
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        # Existing application statistics
+        total_users = models.User.objects.count()
+        total_land = models.Land.objects.count()
+        verified_land = models.Land.objects.filter(verfy=True).count()
+        transferred = models.Transfer.objects.count()
+
+        verified_land_percent = (
+            round((verified_land / total_land) * 100)
+            if total_land
+            else 0
+        )
+
+        # Government land-record statistics
+        official_land_records = models.OfficialLandRecord.objects.count()
+        government_verified_records = (
+            models.OfficialLandRecord.objects
+            .filter(government_verified=True)
+            .count()
+        )
+
+        government_parcels = models.GovernmentLandParcel.objects.count()
+
+        current_ownerships = (
+            models.GovernmentParcelOwnership.objects
+            .filter(is_current=True)
+            .count()
+        )
+
+        administrative_areas = models.AdministrativeArea.objects.count()
+
+        workflow_cases = models.GovernmentWorkflowCase.objects.count()
+        workflow_pending = models.GovernmentWorkflowCase.objects.filter(
+            status="in_review"
+        ).count()
+        workflow_returned = models.GovernmentWorkflowCase.objects.filter(
+            status="returned"
+        ).count()
+
+        fard_requests = models.FardRequest.objects.count()
+        fards = models.Fard.objects.count()
+        fard_audit_logs = models.FardAuditLog.objects.count()
+
+        context.update({
+            # Existing statistics
+            "total_users": total_users,
+            "total_land": total_land,
+            "verified_land": verified_land,
+            "verified_land_percent": verified_land_percent,
+            "transferred": transferred,
+
+            # Government statistics
+            "official_land_records": official_land_records,
+            "government_verified_records": government_verified_records,
+            "government_parcels": government_parcels,
+            "current_ownerships": current_ownerships,
+            "administrative_areas": administrative_areas,
+            "fard_requests": fard_requests,
+            "fards": fards,
+            "fard_audit_logs": fard_audit_logs,
+            "workflow_cases": workflow_cases,
+            "workflow_pending": workflow_pending,
+            "workflow_returned": workflow_returned,
+        })
+
+        return context
+
+
+# =========================================================
+# VERIFY USER
+# =========================================================
+
+class VerifyUser(SuperuserRequiredMixin, ListView):
+    model = models.User
+    template_name = 'dash/verify-user.html'
+
+    def get_queryset(self):
+        return self.model.objects.filter(is_superuser=False)
+
+    def get(self, request, *args, **kwargs):
+        query = self.request.GET.get('q')
+
+        if query:
+            self.model.objects.filter(id=query).update(
+                is_active=True
+            )
+
+        return super(VerifyUser, self).get(
+            request,
+            *args,
+            **kwargs
+        )
+
+
+# =========================================================
+# LAND TRANSFER HISTORY
+# =========================================================
+
+class LandTransferHistory(SuperuserRequiredMixin, ListView):
+    model = models.Request
+    template_name = 'dash/land-transfer-history.html'
+
+    def get_queryset(self):
+        return self.model.objects.filter(
+            payment=True
+        ).order_by("-created_at")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        context["completed_transfers"] = self.model.objects.filter(
+            payment=True,
+            inspector_approval=True,
+            offer_reject=False
+        ).order_by("-created_at")
+
+        context["pending_transfers"] = self.model.objects.filter(
+            payment=True,
+            offer_accept=True,
+            inspector_approval=False,
+            offer_reject=False
+        ).order_by("-created_at")
+
+        return context
+
+
+# =========================================================
+# VERIFY LAND
+# =========================================================
+
+
+@login_required
+def prepare_land_upload(request):
+    if request.method != "POST":
+        return JsonResponse(
+            {"success": False, "error": "POST request required."},
+            status=405
+        )
+
+    land_id = request.POST.get("land_id")
+
+    if not land_id:
+        return JsonResponse(
+            {"success": False, "error": "Land ID is required."},
+            status=400
+        )
+
+    try:
+        # Object-level authorization:
+        # Only the authenticated owner may verify their own
+        # unverified land record.
+        land = models.Land.objects.get(
+            id=land_id,
+            user=request.user,
+            verfy=False
+        )
+
+        if not land.user.wallet:
+            return JsonResponse(
+                {"success": False, "error": "Land owner wallet is missing."},
+                status=400
+            )
+
+        if not land.address:
+            return JsonResponse(
+                {"success": False, "error": "Land address is missing."},
+                status=400
+            )
+
+        contract_address = settings.CONTRACT_ADDRESS
+
+        seller_wallet = Web3.to_checksum_address(land.user.wallet)
+        contract_checksum = Web3.to_checksum_address(contract_address)
+
+        with open("contract/abi.json", "r") as f:
+            abi = json.load(f)
+
+        web3 = Web3(Web3.HTTPProvider(settings.GANACHE_URL))
+
+        if not web3.is_connected():
+            return JsonResponse(
+                {"success": False, "error": "Cannot connect to Ganache."},
+                status=500
+            )
+
+        contract = web3.eth.contract(
+            address=contract_checksum,
+            abi=abi
+        )
+
+        calldata = contract.encodeABI(
+            "uploadproperty",
+            args=[
+                land.id,
+                seller_wallet,
+                land.address
+            ]
+        )
+
+        return JsonResponse({
+            "success": True,
+            "land_id": land.id,
+            "owner_wallet": seller_wallet,
+            "contract_address": contract_checksum,
+            "calldata": calldata
+        })
+
+    except models.Land.DoesNotExist:
+        return JsonResponse(
+            {"success": False, "error": "Land not found or already verified."},
+            status=404
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexpected error while preparing MetaMask land upload"
+        )
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "An internal error occurred while preparing the land upload."
+            },
+            status=500
+        )
+
+
+@login_required
+def verify_land_upload(request):
+    if request.method != "POST":
+        return JsonResponse(
+            {"success": False, "error": "POST request required."},
+            status=405
+        )
+
+    land_id = request.POST.get("land_id")
+    tx_hash = request.POST.get("tx_hash")
+
+    if not land_id:
+        return JsonResponse(
+            {"success": False, "error": "Land ID is required."},
+            status=400
+        )
+
+    if not tx_hash:
+        return JsonResponse(
+            {"success": False, "error": "Transaction hash is required."},
+            status=400
+        )
+
+    try:
+        # Object-level authorization:
+        # Only the authenticated owner may verify their own
+        # unverified land record.
+        land = models.Land.objects.get(
+            id=land_id,
+            user=request.user,
+            verfy=False
+        )
+
+        owner_wallet = Web3.to_checksum_address(land.user.wallet)
+        contract_address = Web3.to_checksum_address(
+            settings.CONTRACT_ADDRESS
+        )
+
+        web3 = Web3(Web3.HTTPProvider(settings.GANACHE_URL))
+
+        if not web3.is_connected():
+            return JsonResponse(
+                {"success": False, "error": "Cannot connect to Ganache."},
+                status=500
+            )
+
+        transaction = web3.eth.get_transaction(tx_hash)
+
+        if not transaction["from"]:
+            return JsonResponse(
+                {"success": False, "error": "Transaction sender is missing."},
+                status=400
+            )
+
+        if transaction["from"].lower() != owner_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction sender does not match land owner wallet."
+                },
+                status=400
+            )
+
+        if not transaction["to"]:
+            return JsonResponse(
+                {"success": False, "error": "Transaction contract address is missing."},
+                status=400
+            )
+
+        if transaction["to"].lower() != contract_address.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction was not sent to the land registry contract."
+                },
+                status=400
+            )
+
+        with open("contract/abi.json", "r") as f:
+            abi = json.load(f)
+
+        contract = web3.eth.contract(
+            address=contract_address,
+            abi=abi
+        )
+
+        function, decoded = contract.decode_function_input(
+            transaction["input"]
+        )
+
+        if function.fn_name != "uploadproperty":
+            return JsonResponse(
+                {"success": False, "error": "Transaction is not a land upload transaction."},
+                status=400
+            )
+
+        blockchain_land_id = decoded["_prodID"]
+        blockchain_owner = decoded["_CurrentOwner"]
+        blockchain_address = decoded["_PropertyAddr"]
+
+        if int(blockchain_land_id) != int(land.id):
+            return JsonResponse(
+                {"success": False, "error": "Blockchain land ID does not match."},
+                status=400
+            )
+
+        if blockchain_owner.lower() != owner_wallet.lower():
+            return JsonResponse(
+                {"success": False, "error": "Blockchain owner does not match land owner."},
+                status=400
+            )
+
+        if blockchain_address != land.address:
+            return JsonResponse(
+                {"success": False, "error": "Blockchain property address does not match."},
+                status=400
+            )
+
+        receipt = web3.eth.get_transaction_receipt(tx_hash)
+
+        if receipt["status"] != 1:
+            return JsonResponse(
+                {"success": False, "error": "Blockchain transaction failed."},
+                status=400
+            )
+
+        land.verfy = True
+        land.contract_id = contract_address
+        land.save()
+
+        logger.info(
+            "MetaMask land upload verified successfully "
+            "land_id=%s",
+            land.id,
+        )
+
+        return JsonResponse({
+            "success": True,
+            "tx_hash": tx_hash
+        })
+
+    except models.Land.DoesNotExist:
+        return JsonResponse(
+            {"success": False, "error": "Land not found or already verified."},
+            status=404
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexpected error while verifying MetaMask land upload"
+        )
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "An internal error occurred while verifying the land upload."
+            },
+            status=500
+        )
+
+class VerifyLand(SuperuserRequiredMixin, ListView):
+    model = models.Land
+    template_name = 'dash/verify-land.html'
+
+    def post(self, request, *args, **kwargs):
+        query = request.POST.get("user")
+
+        if not query:
+            messages.error(request, "No land was selected.")
+            return redirect(reverse('verify-land'))
+
+        try:
+            land = self.model.objects.get(id=query)
+        except self.model.DoesNotExist:
+            messages.error(request, "Land not found.")
+            return redirect(reverse('verify-land'))
+
+        # Already verified in Django
+        if land.verfy:
+            messages.info(request, "This land is already verified.")
+            return redirect(reverse('verify-land'))
+
+        contract_address = settings.CONTRACT_ADDRESS
+
+        try:
+            # -------------------------------------------------
+            # STEP 1: Check blockchain first
+            # -------------------------------------------------
+            seller_wallet = Web3.to_checksum_address(land.user.wallet)
+
+            blockchain_data = property_detail(
+                seller_wallet,
+                contract_address,
+                land.id
+            )
+
+            blockchain_address = blockchain_data[0]
+            blockchain_owner = blockchain_data[1]
+
+            logger.info(
+                "Blockchain pre-check completed land_id=%s",
+                land.id,
+            )
+
+            # -------------------------------------------------
+            # STEP 2: Property already exists on blockchain
+            # -------------------------------------------------
+            zero_address = "0x0000000000000000000000000000000000000000"
+
+            if blockchain_owner.lower() != zero_address.lower():
+
+                # Same owner -> synchronize Django instead of
+                # sending another blockchain transaction
+                if blockchain_owner.lower() == land.user.wallet.lower():
+
+                    land.verfy = True
+                    land.contract_id = contract_address
+                    land.save()
+
+                    messages.success(
+                        request,
+                        "Land was already verified on the blockchain. Django record has been synchronized."
+                    )
+
+                    logger.info(
+                        "Existing blockchain land synchronized with Django "
+                        "land_id=%s",
+                        land.id,
+                    )
+
+                    return redirect(reverse('verify-land'))
+
+                # Different owner -> do NOT overwrite blockchain data
+                messages.error(
+                    request,
+                    "This land ID already exists on the blockchain with a different owner."
+                )
+
+                logger.warning(
+                    "Blockchain owner conflict for land_id=%s",
+                    land.id,
+                )
+
+                return redirect(reverse('verify-land'))
+
+            # -------------------------------------------------
+            # STEP 3: Property does not exist
+            # Send new blockchain transaction
+            # -------------------------------------------------
+            logger.info(
+                "Land not found on blockchain; sending registration transaction "
+                "land_id=%s",
+                land.id,
+            )
+
+            result = upload_property(
+                seller_wallet,
+                contract_address,
+                settings.GANACHE_PRIVATE_KEY,
+                land.id,
+                land.address
+            )
+
+            if isinstance(result, Exception):
+                logger.error(
+                    "Blockchain land upload failed land_id=%s result_type=%s",
+                    land.id,
+                    type(result).__name__,
+                )
+
+                messages.error(
+                    request,
+                    "Blockchain upload failed. Please try again."
+                )
+
+                return redirect(reverse('verify-land'))
+
+            # -------------------------------------------------
+            # STEP 4: Check transaction status
+            # -------------------------------------------------
+            if result["status"] != 1:
+                messages.error(
+                    request,
+                    "Blockchain transaction failed."
+                )
+
+                logger.error(
+                    "Blockchain land transaction failed land_id=%s status=%s",
+                    land.id,
+                    result["status"],
+                )
+
+                return redirect(reverse('verify-land'))
+
+            # -------------------------------------------------
+            # STEP 5: Blockchain successful -> update Django
+            # -------------------------------------------------
+            land.verfy = True
+            land.contract_id = contract_address
+            land.save()
+
+            tx_hash = result["transactionHash"].hex()
+
+            messages.success(
+                request,
+                f"Land verified successfully. Transaction: {tx_hash}"
+            )
+
+            logger.info(
+                "Blockchain land upload successful land_id=%s",
+                land.id,
+            )
+
+        except Exception:
+            logger.exception(
+                "Unexpected error during blockchain land verification"
+            )
+            messages.error(
+                request,
+                "An internal error occurred during blockchain verification."
+            )
+
+        return redirect(reverse('verify-land')) 
+
+
+# =========================================================
+# LAND TRANSFER
+# =========================================================
+
+class LandTransfer(SuperuserRequiredMixin, ListView):
+    template_name = 'dash/land-transfer.html'
+    model = models.Request
+
+    def get_queryset(self):
+        return self.model.objects.filter(
+            payment=True,
+            inspector_approval=False,
+            offer_accept=True
+        )
+
+    def post(self, request, *args, **kwargs):
+        return HttpResponseNotAllowed(["GET"])
+
+
+# =========================================================
+# META MASK OWNERSHIP TRANSFER
+# =========================================================
+
+
+def _active_transfer_restriction_for_land(land):
+    """
+    Return a currently effective, verified court order that blocks
+    transfer of this application Land record, or None.
+
+    This is an application-layer guard. It does not freeze the
+    Solidity contract or reverse an already-mined blockchain transfer.
+    """
+    today = timezone.localdate()
+
+    return (
+        models.LandCourtOrder.objects
+        .filter(
+            Q(court_case__land_id=land.pk)
+            | Q(court_case__parcel__application_land_id=land.pk),
+            status="active",
+            is_verified=True,
+            blocks_transfer=True,
+        )
+        .exclude(order_type="release")
+        .filter(
+            Q(effective_from__isnull=True)
+            | Q(effective_from__lte=today)
+        )
+        .filter(
+            Q(effective_until__isnull=True)
+            | Q(effective_until__gte=today)
+        )
+        .select_related("court_case")
+        .order_by("-created_at")
+        .first()
+    )
+
+
+@login_required
+def prepare_land_transfer(request):
+
+    if request.method != "POST":
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "POST request required."
+            },
+            status=405
+        )
+
+    request_id = request.POST.get("request_id")
+
+    if not request_id:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Request ID is required."
+            },
+            status=400
+        )
+
+    try:
+
+        land_request = models.Request.objects.select_related(
+            'land',
+            'land__user',
+            'sender'
+        ).get(
+            id=request_id,
+            land__user=request.user,
+            payment=True,
+            offer_accept=True,
+            inspector_approval=False
+        )
+
+        land = land_request.land
+
+        restriction = _active_transfer_restriction_for_land(land)
+        if restriction:
+            logger.warning(
+                "Land transfer preparation blocked by court order "
+                "land_id=%s case=%s order=%s user_id=%s",
+                land.id,
+                restriction.court_case.case_number,
+                restriction.order_number,
+                request.user.id,
+            )
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Transfer blocked by a verified active court order. "
+                        "Contact the authorized land-records office."
+                    ),
+                    "court_case": restriction.court_case.case_number,
+                    "court_order": restriction.order_number,
+                },
+                status=403,
+            )
+
+
+        seller_wallet = land.user.wallet
+        buyer_wallet = land_request.sender.wallet
+        contract_address = land.contract_id
+
+        if not seller_wallet:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Seller wallet is missing."
+                },
+                status=400
+            )
+
+        if not buyer_wallet:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Buyer wallet is missing."
+                },
+                status=400
+            )
+
+        if not contract_address:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Land has no blockchain contract address."
+                },
+                status=400
+            )
+
+        if seller_wallet.lower() == buyer_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Buyer is already the owner."
+                },
+                status=400
+            )
+
+        return JsonResponse(
+            {
+                "success": True,
+                "request_id": land_request.id,
+                "land_id": land.id,
+                "seller_wallet": seller_wallet,
+                "buyer_wallet": buyer_wallet,
+                "contract_address": contract_address
+            }
+        )
+
+    except models.Request.DoesNotExist:
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Transfer request not found."
+            },
+            status=404
+        )
+
+    except Exception:
+
+        logger.exception(
+            "Unexpected error while preparing MetaMask land transfer"
+        )
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "An internal error occurred while preparing the land transfer."
+            },
+            status=500
+        )
+# =========================================================
+# VERIFY META MASK OWNERSHIP TRANSFER
+# =========================================================
+
+@login_required
+def verify_land_transfer(request):
+
+    if request.method != "POST":
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "POST request required."
+            },
+            status=405
+        )
+
+    request_id = request.POST.get("request_id")
+    tx_hash = request.POST.get("tx_hash")
+
+    if not request_id:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Request ID is required."
+            },
+            status=400
+        )
+
+    if not tx_hash:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Transaction hash is required."
+            },
+            status=400
+        )
+
+    # =================================================
+    # VALIDATE TRANSACTION HASH FORMAT
+    # =================================================
+
+    if (
+        not isinstance(tx_hash, str)
+        or len(tx_hash) != 66
+        or not tx_hash.startswith("0x")
+    ):
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Invalid transaction hash format."
+            },
+            status=400
+        )
+
+    try:
+        int(tx_hash[2:], 16)
+    except ValueError:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Invalid transaction hash format."
+            },
+            status=400
+        )
+
+    try:
+
+        land_request = models.Request.objects.select_related(
+            'land',
+            'land__user',
+            'sender'
+        ).get(
+            id=request_id,
+            land__user=request.user,
+            payment=True,
+            offer_accept=True,
+            inspector_approval=False
+        )
+
+        land = land_request.land
+
+        restriction = _active_transfer_restriction_for_land(land)
+        if restriction:
+            logger.error(
+                "Court restriction detected during transfer verification; "
+                "blockchain transaction may already have executed. "
+                "land_id=%s case=%s order=%s tx_hash=%s",
+                land.id,
+                restriction.court_case.case_number,
+                restriction.order_number,
+                tx_hash,
+            )
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "A verified active court restriction was detected. "
+                        "Do not retry this transaction. Because the blockchain "
+                        "transaction may already have executed, authorized "
+                        "manual reconciliation is required."
+                    ),
+                    "court_case": restriction.court_case.case_number,
+                    "court_order": restriction.order_number,
+                },
+                status=409,
+            )
+
+
+        seller_wallet = land.user.wallet
+        buyer_wallet = land_request.sender.wallet
+        contract_address = land.contract_id
+
+        if not seller_wallet:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Seller wallet is missing."
+                },
+                status=400
+            )
+
+        if not buyer_wallet:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Buyer wallet is missing."
+                },
+                status=400
+            )
+
+        if not contract_address:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Land contract address is missing."
+                },
+                status=400
+            )
+
+        # =================================================
+        # VALIDATE BLOCKCHAIN ADDRESS FORMAT
+        # =================================================
+
+        if not Web3.is_address(seller_wallet):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Seller wallet address is invalid."
+                },
+                status=400
+            )
+
+        if not Web3.is_address(buyer_wallet):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Buyer wallet address is invalid."
+                },
+                status=400
+            )
+
+        if not Web3.is_address(contract_address):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Land contract address is invalid."
+                },
+                status=400
+            )
+
+        # =================================================
+        # NORMALIZE BLOCKCHAIN ADDRESSES
+        # =================================================
+
+        seller_wallet = Web3.to_checksum_address(
+            seller_wallet
+        )
+
+        buyer_wallet = Web3.to_checksum_address(
+            buyer_wallet
+        )
+
+        contract_address = Web3.to_checksum_address(
+            contract_address
+        )
+
+        web3 = Web3(
+            Web3.HTTPProvider(settings.GANACHE_URL)
+        )
+
+        if not web3.is_connected():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Cannot connect to Ganache."
+                },
+                status=500
+            )
+
+        # =================================================
+        # VERIFY EXPECTED BLOCKCHAIN NETWORK
+        # =================================================
+
+        actual_chain_id = web3.eth.chain_id
+
+        if actual_chain_id != settings.EXPECTED_CHAIN_ID:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Unexpected blockchain network."
+                },
+                status=400
+            )
+
+        try:
+            chain_tx = web3.eth.get_transaction(tx_hash)
+        except TransactionNotFound:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain transaction was not found."
+                },
+                status=404
+            )
+
+        # =================================================
+        # VERIFY TRANSACTION SENDER
+        # =================================================
+
+        if chain_tx["from"].lower() != seller_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction sender does not match current land owner."
+                },
+                status=400
+            )
+
+        # =================================================
+        # VERIFY CONTRACT
+        # =================================================
+
+        if not chain_tx["to"]:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction has no contract recipient."
+                },
+                status=400
+            )
+
+        if chain_tx["to"].lower() != contract_address.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction was not sent to the land registry contract."
+                },
+                status=400
+            )
+
+        # =================================================
+        # LOAD CONTRACT
+        # =================================================
+
+        with open(
+            "contract/abi.json",
+            "r"
+        ) as f:
+
+            abi = json.load(f)
+
+        contract = web3.eth.contract(
+            address=web3.to_checksum_address(contract_address),
+            abi=abi
+        )
+
+        # =================================================
+        # VERIFY FUNCTION + PARAMETERS
+        # =================================================
+
+        function, decoded = contract.decode_function_input(
+            chain_tx["input"]
+        )
+
+        if function.fn_name != "transfer":
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction is not a land transfer transaction."
+                },
+                status=400
+            )
+
+        blockchain_land_id = decoded["_prodID"]
+        blockchain_new_owner = decoded["_NewOwner"]
+
+        if int(blockchain_land_id) != int(land.id):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain land ID does not match the requested land."
+                },
+                status=400
+            )
+
+        if blockchain_new_owner.lower() != buyer_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain new owner does not match buyer wallet."
+                },
+                status=400
+            )
+
+        # =================================================
+        # VERIFY TRANSACTION RECEIPT
+        # =================================================
+
+        try:
+            receipt = web3.eth.get_transaction_receipt(
+                tx_hash
+            )
+        except TransactionNotFound:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain transaction receipt was not found."
+                },
+                status=404
+            )
+
+        if receipt is None:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain transaction receipt is not available."
+                },
+                status=400
+            )
+
+        if receipt["status"] != 1:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain transfer transaction failed."
+                },
+                status=400
+            )
+
+        if receipt.get("blockNumber") is None:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain transaction has not been mined."
+                },
+                status=400
+            )
+
+        # =================================================
+        # VERIFY RECEIPT TRANSACTION HASH
+        # =================================================
+
+        receipt_tx_hash = receipt.get("transactionHash")
+
+        if not receipt_tx_hash:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain receipt transaction hash is missing."
+                },
+                status=400
+            )
+
+        if receipt_tx_hash.hex().lower() != tx_hash.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain receipt does not match the submitted transaction."
+                },
+                status=400
+            )
+
+        # =================================================
+        # VERIFY BLOCKCHAIN CURRENT OWNER
+        # =================================================
+
+        property_data = contract.functions.propertydetail(
+            land.id
+        ).call()
+
+        blockchain_current_owner = property_data[1]
+
+        if blockchain_current_owner.lower() != buyer_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain owner was not updated to the buyer."
+                },
+                status=400
+            )
+
+        # =================================================
+        # REPLAY PROTECTION
+        # =================================================
+
+        existing_history = models.LandTransferHistory.objects.filter(
+            transaction_hash=tx_hash
+        ).first()
+
+        if existing_history:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "This blockchain transaction has already been processed."
+                },
+                status=409
+            )
+
+        existing_completed_transfer = models.Request.objects.filter(
+            land_id=land.id,
+            inspector_approval=True
+        ).exclude(
+            id=land_request.id
+        ).exists()
+
+        if existing_completed_transfer:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "This land transfer has already been completed."
+                },
+                status=409
+            )
+
+        # =================================================
+        # UPDATE DJANGO ONLY AFTER BLOCKCHAIN SUCCESS
+        # =================================================
+
+        # Keep the ownership history and Django ownership update
+        # in one locked database transaction.
+        with transaction.atomic():
+
+            locked_request = models.Request.objects.select_for_update().select_related(
+                'land',
+                'land__user',
+                'sender'
+            ).get(
+                id=land_request.id,
+                land__user=request.user,
+                payment=True,
+                offer_accept=True,
+                inspector_approval=False
+            )
+
+            locked_land = models.Land.objects.select_for_update().get(
+                id=locked_request.land_id,
+                user_id=request.user.id
+            )
+
+            # Re-check replay state while the rows are locked.
+            if models.LandTransferHistory.objects.filter(
+                transaction_hash=tx_hash
+            ).exists():
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "This blockchain transaction has already been processed."
+                    },
+                    status=409
+                )
+
+            if models.Request.objects.filter(
+                land_id=locked_land.id,
+                inspector_approval=True
+            ).exclude(
+                id=locked_request.id
+            ).exists():
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "This land transfer has already been completed."
+                    },
+                    status=409
+                )
+
+            previous_owner_id = locked_land.user_id
+            new_owner_id = locked_request.sender_id
+
+            models.LandTransferHistory.objects.create(
+                land=locked_land,
+                previous_owner_id=previous_owner_id,
+                new_owner_id=new_owner_id,
+                transaction_hash=tx_hash,
+                contract_address=contract_address
+            )
+
+            locked_land.user_id = new_owner_id
+            locked_land.for_sell = False
+            locked_land.save(
+                update_fields=[
+                    'user',
+                    'for_sell',
+                    'updated_at'
+                ]
+            )
+
+            locked_request.inspector_approval = True
+            locked_request.transfer_tx_hash = tx_hash
+            locked_request.save(
+                update_fields=[
+                    'inspector_approval',
+                    'transfer_tx_hash',
+                    'updated_at'
+                ]
+            )
+
+            # Use the locked objects for the final log/response.
+            land = locked_land
+            land_request = locked_request
+
+        # =================================================
+        # REJECT OTHER REQUESTS
+        # =================================================
+
+        models.Request.objects.filter(
+            land_id=land.id,
+            inspector_approval=False,
+            offer_reject=False
+        ).exclude(
+            id=land_request.id
+        ).update(
+            offer_reject=True,
+            status=True
+        )
+
+        logger.info(
+            "MetaMask land transfer verified successfully "
+            "request_id=%s land_id=%s",
+            land_request.id,
+            land.id,
+        )
+
+        return JsonResponse(
+            {
+                "success": True,
+                "tx_hash": tx_hash
+            }
+        )
+
+    except models.Request.DoesNotExist:
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Transfer request not found."
+            },
+            status=404
+        )
+
+    except Exception:
+
+        logger.exception(
+            "Unexpected error while verifying MetaMask land transfer"
+        )
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "An internal error occurred while verifying the land transfer."
+            },
+            status=500
+        )
+
+# =========================================================
+# USER DASHBOARD
+# =========================================================
+
+class UserDashboard(LoginRequiredMixin, TemplateView):
+    template_name = 'user/index.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+
+        # Only count records belonging to the logged-in citizen.
+        owned_lands = models.Land.objects.filter(user=user)
+
+        context["total_lands"] = owned_lands.count()
+        context["verified_lands"] = owned_lands.filter(verfy=True).count()
+        context["pending_lands"] = owned_lands.filter(verfy=False).count()
+
+        # Only verified properties offered for sale by other users.
+        context["marketplace_lands"] = models.Land.objects.filter(
+            verfy=True,
+            for_sell=True
+        ).exclude(user=user).count()
+
+        context["sent_requests_count"] = models.Request.objects.filter(
+            sender=user
+        ).count()
+
+        context["received_requests_count"] = models.Request.objects.filter(
+            land__user=user,
+            status=False
+        ).count()
+
+        return context
+
+
+
+# =========================================================
+# ADD LAND
+# =========================================================
+
+class UserAddLand(LoginRequiredMixin, TemplateView):
+    template_name = 'user/add-land.html'
+
+    def post(self, request):
+
+        area = request.POST.get('area')
+        address = request.POST.get('address')
+        price = request.POST.get('price')
+        survey = request.POST.get('survey')
+        document = request.FILES.get('document')
+
+        try:
+
+            my = models.Land(
+                user_id=self.request.user.id,
+                area=area,
+                address=address,
+                price=price,
+                survey_no=survey,
+                document=document
+            )
+
+            my.save()
+
+        except Exception:
+
+            logger.exception(
+                "Unexpected error while creating land record user_id=%s",
+                request.user.id,
+            )
+
+            return render(
+                self.request,
+                'user/add-land.html',
+                {
+                    'msg': 'error while creating property'
+                }
+            )
+
+        return redirect(
+            reverse('my-land')
+        )
+
+
+# =========================================================
+# MY LAND
+# =========================================================
+
+class UserMyLand(LoginRequiredMixin, ListView):
+    template_name = 'user/my-land.html'
+    model = models.Land
+
+    def get_queryset(self):
+        # Citizens must be able to see their unverified records too,
+        # otherwise they cannot submit those records for government review.
+        return self.model.objects.filter(
+            user_id=self.request.user.id
+        )
+
+    def post(self, request, *args, **kwargs):
+        land_id = request.POST.get('land_id')
+        status = request.POST.get('status')
+
+        if not land_id:
+            return redirect(reverse('my-land'))
+
+        if status not in ["0", "1"]:
+            return redirect(reverse('my-land'))
+
+        try:
+            with transaction.atomic():
+
+                land = self.model.objects.select_for_update().get(
+                    id=land_id,
+                    user_id=request.user.id,
+                    verfy=True
+                )
+
+                land.for_sell = (status == "1")
+
+                land.save(
+                    update_fields=[
+                        'for_sell',
+                        'updated_at'
+                    ]
+                )
+
+        except self.model.DoesNotExist:
+            pass
+
+        return redirect(reverse('my-land'))
+
+
+
+
+
+# =========================================================
+# GOVERNMENT LAND VERIFICATION WORKFLOW
+# =========================================================
+
+WORKFLOW_ROLE_BY_STAGE = {
+    "patwari": ("Patwari", "Government Officer"),
+    "kanungo": ("Kanungo",),
+    "tehsildar": ("Tehsildar",),
+    "registrar": ("Land Registrar",),
+}
+
+WORKFLOW_NEXT_STAGE = {
+    "patwari": "kanungo",
+    "kanungo": "tehsildar",
+    "tehsildar": "registrar",
+    "registrar": "approved",
+}
+
+
+def workflow_actor_role(user):
+    if user.is_superuser:
+        return "Administrator"
+
+    role_names = set(user.groups.values_list("name", flat=True))
+
+    for role in (
+        "Patwari",
+        "Kanungo",
+        "Tehsildar",
+        "Land Registrar",
+        "Government Officer",
+        "Auditor",
+    ):
+        if role in role_names:
+            return role
+
+    return "Unknown"
+
+
+def workflow_user_can_review(user, stage, land_id=None):
+    """
+    A reviewer needs the permitted stage role and jurisdiction access.
+    Superusers retain unrestricted access.
+    """
+    if not getattr(user, "is_authenticated", False):
+        return False
+
+    if user.is_superuser:
+        return True
+
+    allowed_roles = WORKFLOW_ROLE_BY_STAGE.get(stage, ())
+    if not allowed_roles:
+        return False
+
+    if not user.groups.filter(name__in=allowed_roles).exists():
+        return False
+
+    # Without the land ID, only check the stage-role permission.
+    # Actual workflow processing must always supply the land ID.
+    if land_id is None:
+        return True
+
+    return has_land_area_access(
+        user,
+        land_id,
+        roles=allowed_roles,
+    )
+
+
+def workflow_user_can_access(user, land_id=None):
+    """
+    Workflow viewers need an allowed government group.
+    When a case is specified, its official area must also be assigned.
+    """
+    if not getattr(user, "is_authenticated", False):
+        return False
+
+    if user.is_superuser:
+        return True
+
+    view_roles = (
+        "Patwari",
+        "Kanungo",
+        "Tehsildar",
+        "Government Officer",
+        "Land Registrar",
+        "Auditor",
+    )
+
+    if not user.groups.filter(name__in=view_roles).exists():
+        return False
+
+    if land_id is None:
+        return True
+
+    return has_land_area_access(
+        user,
+        land_id,
+        roles=view_roles,
+    )
+
+
+@login_required
+def submit_government_workflow(request):
+    """
+    Citizen submits their existing Land record for staged review.
+    This does not create an official ownership record or blockchain transaction.
+    """
+    if request.method != "POST":
+        return redirect("my-land")
+
+    land_id = request.POST.get("land_id", "").strip()
+    citizen_remarks = request.POST.get("citizen_remarks", "").strip()
+
+    if not land_id.isdigit():
+        messages.error(request, "Please select a valid property.")
+        return redirect("my-land")
+
+    try:
+        with transaction.atomic():
+            land = models.Land.objects.select_for_update().get(
+                pk=int(land_id),
+                user=request.user,
+            )
+
+            workflow = (
+                models.GovernmentWorkflowCase.objects
+                .select_for_update()
+                .filter(land=land)
+                .first()
+            )
+
+            if workflow is None:
+                application_no = (
+                    f"GLR-{land.pk}-"
+                    f"{random.randint(100000, 999999)}"
+                )
+
+                workflow = models.GovernmentWorkflowCase.objects.create(
+                    land=land,
+                    application_no=application_no,
+                    stage="patwari",
+                    status="in_review",
+                    submitted_by=request.user,
+                    citizen_remarks=citizen_remarks,
+                )
+
+                models.GovernmentWorkflowEvent.objects.create(
+                    workflow=workflow,
+                    actor=request.user,
+                    actor_role="Citizen",
+                    action="submitted",
+                    from_stage="",
+                    to_stage="patwari",
+                    remarks=citizen_remarks,
+                )
+
+                messages.success(
+                    request,
+                    f"Application {workflow.application_no} submitted "
+                    "for government review.",
+                )
+
+            elif workflow.status == "returned":
+                previous_stage = workflow.stage
+
+                workflow.stage = "patwari"
+                workflow.status = "in_review"
+                workflow.submitted_by = request.user
+                workflow.citizen_remarks = citizen_remarks
+                workflow.assigned_to = None
+                workflow.reviewed_at = None
+                workflow.official_remarks = ""
+                workflow.save(update_fields=[
+                    "stage",
+                    "status",
+                    "submitted_by",
+                    "citizen_remarks",
+                    "assigned_to",
+                    "reviewed_at",
+                    "official_remarks",
+                    "updated_at",
+                ])
+
+                models.GovernmentWorkflowEvent.objects.create(
+                    workflow=workflow,
+                    actor=request.user,
+                    actor_role="Citizen",
+                    action="submitted",
+                    from_stage=previous_stage,
+                    to_stage="patwari",
+                    remarks=citizen_remarks or "Resubmitted after correction.",
+                )
+
+                messages.success(
+                    request,
+                    f"Application {workflow.application_no} resubmitted.",
+                )
+
+            else:
+                messages.warning(
+                    request,
+                    f"This property already has application "
+                    f"{workflow.application_no} "
+                    f"({workflow.get_status_display()}).",
+                )
+
+    except models.Land.DoesNotExist:
+        messages.error(
+            request,
+            "Property not found, or it does not belong to your account.",
+        )
+    except Exception:
+        logger.exception(
+            "Government workflow submission failed for user_id=%s land_id=%s",
+            request.user.id,
+            land_id,
+        )
+        messages.error(
+            request,
+            "The application could not be submitted. Please check the server logs.",
+        )
+
+    return redirect("my-land")
+
+
+@login_required
+def government_workflow_list(request):
+    if not workflow_user_can_access(request.user):
+        return HttpResponse("Forbidden", status=403)
+
+    cases = (
+        models.GovernmentWorkflowCase.objects
+        .select_related("land", "submitted_by", "assigned_to")
+        .order_by("-created_at")
+    )
+    cases = scope_land_related_queryset(
+        cases,
+        request.user,
+        "land",
+        roles=(
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+            "Government Officer",
+            "Land Registrar",
+            "Auditor",
+        ),
+    )
+
+    # Auditors may inspect history, but cannot process workflow stages.
+    return render(
+        request,
+        "dash/workflow-list.html",
+        {
+            "workflow_cases": cases,
+            "can_review_workflow": (
+                request.user.is_superuser
+                or request.user.groups.filter(
+                    name__in=[
+                        "Patwari",
+                        "Kanungo",
+                        "Tehsildar",
+                        "Government Officer",
+                        "Land Registrar",
+                    ]
+                ).exists()
+            ),
+        },
+    )
+
+
+@login_required
+def government_workflow_detail(request, pk):
+    if not workflow_user_can_access(request.user):
+        return HttpResponse("Forbidden", status=403)
+
+    workflow_queryset = (
+        models.GovernmentWorkflowCase.objects
+        .select_related("land", "submitted_by", "assigned_to")
+        .prefetch_related("events__actor")
+    )
+    workflow_queryset = scope_land_related_queryset(
+        workflow_queryset,
+        request.user,
+        "land",
+        roles=(
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+            "Government Officer",
+            "Land Registrar",
+            "Auditor",
+        ),
+    )
+
+    workflow = get_object_or_404(workflow_queryset, pk=pk)
+
+    can_review = (
+        workflow.status == "in_review"
+        and workflow_user_can_review(
+            request.user,
+            workflow.stage,
+            workflow.land_id,
+        )
+    )
+
+    if request.method == "POST":
+        if not can_review:
+            return HttpResponse(
+                "You are not authorized to process this workflow stage.",
+                status=403,
+            )
+
+        action = request.POST.get("action", "").strip()
+        remarks = request.POST.get("remarks", "").strip()
+
+        if action not in ("approved", "rejected", "returned", "note"):
+            messages.error(request, "Invalid workflow action.")
+            return redirect("government-workflow-detail", pk=workflow.pk)
+
+        if action in ("rejected", "returned") and not remarks:
+            messages.error(
+                request,
+                "Please provide official remarks for rejection or return.",
+            )
+            return redirect("government-workflow-detail", pk=workflow.pk)
+
+        with transaction.atomic():
+            workflow = (
+                models.GovernmentWorkflowCase.objects
+                .select_for_update()
+                .select_related("land")
+                .get(pk=pk)
+            )
+
+            # Recheck permissions and status after acquiring the row lock.
+            if (
+                workflow.status != "in_review"
+                or not workflow_user_can_review(
+                    request.user,
+                    workflow.stage,
+                    workflow.land_id,
+                )
+            ):
+                return HttpResponse(
+                    "This workflow stage has already changed or you are not authorized.",
+                    status=403,
+                )
+
+            from_stage = workflow.stage
+            actor_role = workflow_actor_role(request.user)
+
+            if action == "note":
+                if not remarks:
+                    messages.error(request, "Please enter a note.")
+                    return redirect("government-workflow-detail", pk=workflow.pk)
+
+                workflow.official_remarks = remarks
+                workflow.assigned_to = request.user
+                workflow.save(update_fields=[
+                    "official_remarks",
+                    "assigned_to",
+                    "updated_at",
+                ])
+
+            elif action == "approved":
+                next_stage = WORKFLOW_NEXT_STAGE[from_stage]
+                workflow.stage = next_stage
+                workflow.assigned_to = None
+                workflow.reviewed_at = timezone.now()
+
+                if next_stage == "approved":
+                    workflow.status = "approved"
+                else:
+                    workflow.status = "in_review"
+
+                if remarks:
+                    workflow.official_remarks = remarks
+
+                workflow.save(update_fields=[
+                    "stage",
+                    "status",
+                    "assigned_to",
+                    "reviewed_at",
+                    "official_remarks",
+                    "updated_at",
+                ])
+
+            elif action == "rejected":
+                workflow.stage = "rejected"
+                workflow.status = "rejected"
+                workflow.official_remarks = remarks
+                workflow.assigned_to = request.user
+                workflow.reviewed_at = timezone.now()
+                workflow.save(update_fields=[
+                    "stage",
+                    "status",
+                    "official_remarks",
+                    "assigned_to",
+                    "reviewed_at",
+                    "updated_at",
+                ])
+
+            else:  # returned
+                workflow.stage = "returned_to_citizen"
+                workflow.status = "returned"
+                workflow.official_remarks = remarks
+                workflow.assigned_to = request.user
+                workflow.reviewed_at = timezone.now()
+                workflow.save(update_fields=[
+                    "stage",
+                    "status",
+                    "official_remarks",
+                    "assigned_to",
+                    "reviewed_at",
+                    "updated_at",
+                ])
+
+            models.GovernmentWorkflowEvent.objects.create(
+                workflow=workflow,
+                actor=request.user,
+                actor_role=actor_role,
+                action=action,
+                from_stage=from_stage,
+                to_stage=workflow.stage,
+                remarks=remarks,
+            )
+
+        messages.success(request, "Workflow action recorded.")
+        return redirect("government-workflow-detail", pk=pk)
+
+    return render(
+        request,
+        "dash/workflow-detail.html",
+        {
+            "workflow": workflow,
+            "can_review": can_review,
+        },
+    )
+
+
+# =========================================================
+# FARD REQUEST
+# =========================================================
+
+@login_required
+def request_fard(request):
+    if request.method != "POST":
+        return redirect(reverse("my-land"))
+
+    land_id = request.POST.get("land_id")
+
+    if not land_id:
+        messages.error(request, "Land ID is required.")
+        return redirect(reverse("my-land"))
+
+    try:
+        land = models.Land.objects.get(
+            id=land_id,
+            user=request.user,
+            verfy=True
+        )
+    except models.Land.DoesNotExist:
+        messages.error(
+            request,
+            "Verified land record not found."
+        )
+        return redirect(reverse("my-land"))
+
+    existing_request = models.FardRequest.objects.filter(
+        applicant=request.user,
+        land=land,
+        status__in=[
+            "pending",
+            "under_review",
+            "approved"
+        ]
+    ).first()
+
+    if existing_request:
+        messages.warning(
+            request,
+            "A Fard request for this land is already in process."
+        )
+        return redirect(reverse("my-land"))
+
+    request_no = (
+        f"FARD-"
+        f"{request.user.id}-"
+        f"{land.id}-"
+        f"{random.randint(100000, 999999)}"
+    )
+
+    purpose = request.POST.get(
+        "purpose",
+        "Ownership Record"
+    ).strip()
+
+    models.FardRequest.objects.create(
+        applicant=request.user,
+        land=land,
+        request_no=request_no,
+        purpose=purpose
+    )
+
+    messages.success(
+        request,
+        f"Fard request submitted successfully. Reference: {request_no}"
+    )
+
+    return redirect(reverse("my-land"))
+
+
+# =========================================================
+# LAND GALLERY
+# =========================================================
+
+class UserLandGallery(LoginRequiredMixin, ListView):
+    template_name = 'user/land-gellery.html'
+    model = models.Land
+
+    def get_queryset(self):
+
+        return self.model.objects.filter(
+            verfy=True,
+            for_sell=True
+        ).exclude(
+            user=self.request.user
+        )
+
+    def post(self, request):
+        land = request.POST.get('land_id')
+        amount = request.POST.get('amount')
+
+        try:
+            get_land = self.model.objects.get(
+                id=land,
+                verfy=True,
+                for_sell=True
+            )
+        except self.model.DoesNotExist:
+            return redirect(
+                reverse('land-gellery')
+            )
+
+        # A user cannot purchase/request their own land.
+        if get_land.user_id == request.user.id:
+            return redirect(
+                reverse('land-gellery')
+            )
+
+        # Amount must be a positive integer.
+        try:
+            amount_value = int(amount)
+        except (TypeError, ValueError):
+            return redirect(
+                reverse('land-gellery')
+            )
+
+        if amount_value <= 0:
+            return redirect(
+                reverse('land-gellery')
+            )
+
+        # =================================================
+        # BLOCKCHAIN PAYMENT
+        # =================================================
+
+        # provider = Web3.HTTPProvider(
+        #     'HTTP://127.0.0.1:7545'
+        # )
+
+        # w3 = Web3(provider)
+
+        # buyer_dealer_txn = {
+        #     'from': self.request.user.wallet,
+        #     'to': get_land.user.wallet,
+        #     'value': w3.toWei(5, 'ether'),
+        #     'gas': 90000,
+        #     'gasPrice': 18000000000,
+        #     'nonce': 0,
+        #     'chainId': 2022
+        # }
+
+        # buyer_priv_key = self.request.user.private
+
+        # signed_txn = w3.eth.account.signTransaction(
+        #     buyer_dealer_txn,
+        #     buyer_priv_key
+        # )
+
+        # txn = w3.eth.sendRawTransaction(
+        #     signed_txn.rawTransaction
+        # )
+
+        # =================================================
+        # CHECK EXISTING REQUEST
+        # =================================================
+
+        try:
+            with transaction.atomic():
+                existing_request = models.Request.objects.filter(
+                    land_id=land,
+                    status=False
+                ).first()
+
+                if existing_request:
+                    return redirect(
+                        reverse('land-gellery')
+                    )
+
+                # =================================================
+                # CREATE REQUEST
+                # =================================================
+
+                models.Request.objects.create(
+                    sender=self.request.user,
+                    land=get_land,
+                    amount=amount_value
+                )
+
+        except IntegrityError:
+            # Database-level unique constraint protects against
+            # simultaneous duplicate pending requests.
+            return redirect(
+                reverse('land-gellery')
+            )
+
+        return redirect(
+            reverse('land-gellery')
+        )
+
+
+# =========================================================
+# RECEIVED REQUESTS
+# =========================================================
+
+class UserReceivedRequest(LoginRequiredMixin, ListView):
+    template_name = 'user/my-received-request.html'
+    model = models.Request
+
+    def get_queryset(self):
+
+        return self.model.objects.filter(
+            land__user=self.request.user,
+            status=False
+        )
+
+    def post(self, request, *args, **kwargs):
+
+        request_id = request.POST.get('request_id')
+        action = request.POST.get('action')
+
+        if not request_id:
+            return redirect(
+                reverse('received-request')
+            )
+
+        if action not in ('accept', 'reject'):
+            return redirect(
+                reverse('received-request')
+            )
+
+        try:
+            with transaction.atomic():
+
+                land_request = self.model.objects.select_for_update().get(
+                    id=request_id,
+                    land__user=request.user,
+                    status=False,
+                    offer_accept=False,
+                    offer_reject=False
+                )
+
+                if action == 'accept':
+
+                    land_request.offer_accept = True
+                    land_request.offer_reject = False
+                    land_request.status = True
+
+                else:
+
+                    land_request.offer_accept = False
+                    land_request.offer_reject = True
+                    land_request.status = True
+
+                land_request.save(
+                    update_fields=[
+                        'offer_accept',
+                        'offer_reject',
+                        'status',
+                        'updated_at'
+                    ]
+                )
+
+        except self.model.DoesNotExist:
+            pass
+
+        return redirect(
+            reverse('received-request')
+        )
+
+
+# =========================================================
+# SENT REQUESTS
+# =========================================================
+
+
+class UserSentRequest(LoginRequiredMixin, ListView):
+    template_name = 'user/my-sent-request.html'
+    model = models.Request
+
+    def get_queryset(self):
+        return self.model.objects.filter(
+            sender=self.request.user
+        )
+
+    def post(self, request):
+
+        request_id = request.POST.get('land_id')
+
+        if not request_id:
+            return redirect(
+                reverse('sent-request')
+            )
+
+        try:
+            get_request = self.model.objects.get(
+                id=request_id,
+                sender=request.user
+            )
+
+            # Payment is allowed only after owner accepts
+            if not get_request.offer_accept:
+                return redirect(
+                    reverse('sent-request')
+                )
+
+            # Do not process payment twice
+            if get_request.payment:
+                return redirect(
+                    reverse('sent-request')
+                )
+
+            # Payment MUST be verified through the blockchain
+            # transaction verification endpoint.
+            #
+            # This endpoint must never directly set:
+            #     payment = True
+            #
+            # The actual payment verification is handled by:
+            #     verify_payment_transaction()
+
+            return redirect(
+                reverse('sent-request')
+            )
+
+        except self.model.DoesNotExist:
+
+            pass
+
+        return redirect(
+            reverse('sent-request')
+        )
+# =========================================================
+# BLOCKCHAIN TEST
+# =========================================================
+
+@login_required
+def ind(request):
+
+    if not user_has_government_role(
+        request.user,
+        "Government Officer",
+        "Fard Officer",
+        "Land Registrar",
+        "Auditor",
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    try:
+
+        a = property_detail(
+            "0xDc70A378e41643347C6a099C123D78566E846b54",
+            "0x86bcc98F11174e08432A75609c1Da0281138b89a",
+            1
+        )
+
+        return HttpResponse(a)
+
+    except Exception as e:
+
+        return HttpResponse(
+            f"Blockchain error: {e}"
+        )
+@login_required
+def verify_payment_transaction(request):
+
+    if request.method != "POST":
+        return JsonResponse(
+            {"success": False, "error": "POST request required."},
+            status=405
+        )
+
+    request_id = request.POST.get("request_id")
+    tx_hash = request.POST.get("tx_hash")
+
+    if not request_id:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Request ID is required."
+            },
+            status=400
+        )
+
+    try:
+
+        land_request = models.Request.objects.get(
+            id=request_id,
+            sender=request.user
+        )
+
+        # Payment is allowed only after owner accepts
+        if not land_request.offer_accept:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Owner has not accepted this offer."
+                },
+                status=400
+            )
+
+        # Do not process payment twice
+        if land_request.payment:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Payment already completed."
+                },
+                status=400
+            )
+
+        # Get wallets from database
+        seller_wallet = land_request.land.user.wallet
+        buyer_wallet = request.user.wallet
+
+        # -------------------------------------------------
+        # FIRST REQUEST:
+        # Return payment information to the browser.
+        # No payment is marked as complete here.
+        # -------------------------------------------------
+        if not tx_hash:
+
+            web3 = Web3(
+                Web3.HTTPProvider(settings.GANACHE_URL)
+            )
+
+            if not web3.is_connected():
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "Cannot connect to Ganache."
+                    },
+                    status=500
+                )
+
+            # TEST DEVELOPMENT CONVERSION:
+            # 1 PKR = 0.000001 ETH
+            amount_eth = float(land_request.amount) * 0.000001
+
+            amount_wei = web3.to_wei(
+                amount_eth,
+                "ether"
+            )
+
+            return JsonResponse(
+                {
+                    "success": True,
+                    "seller_wallet": seller_wallet,
+                    "amount_wei": str(amount_wei)
+                }
+            )
+
+        # -------------------------------------------------
+        # SECOND REQUEST:
+        # Verify the MetaMask transaction.
+        # -------------------------------------------------
+
+        web3 = Web3(
+            Web3.HTTPProvider(settings.GANACHE_URL)
+        )
+
+        if not web3.is_connected():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Cannot connect to Ganache."
+                },
+                status=500
+            )
+
+        transaction = web3.eth.get_transaction(tx_hash)
+
+        # Verify buyer
+        if transaction["from"].lower() != buyer_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction sender does not match buyer wallet."
+                },
+                status=400
+            )
+
+        # Verify seller
+        if transaction["to"].lower() != seller_wallet.lower():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction recipient does not match seller wallet."
+                },
+                status=400
+            )
+
+        # Verify exact payment amount
+        expected_amount_eth = float(land_request.amount) * 0.000001
+        expected_amount_wei = web3.to_wei(
+            expected_amount_eth,
+            "ether"
+        )
+
+        if transaction["value"] != expected_amount_wei:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Transaction amount does not match the request amount."
+                },
+                status=400
+            )
+
+        # Get receipt
+        receipt = web3.eth.get_transaction_receipt(tx_hash)
+
+        # Transaction must succeed
+        if receipt["status"] != 1:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Blockchain transaction failed."
+                },
+                status=400
+            )
+
+        # Save only after blockchain verification.
+        #
+        # Use a conditional database update so that two concurrent
+        # submissions cannot both mark the same request as paid.
+        # The unique_payment_tx_hash constraint separately prevents
+        # the same blockchain transaction from being reused.
+        try:
+            with transaction.atomic():
+                updated = models.Request.objects.filter(
+                    id=land_request.id,
+                    sender=request.user,
+                    payment=False,
+                ).update(
+                    payment=True,
+                    tx_hash=tx_hash,
+                    updated_at=timezone.now(),
+                )
+
+                if updated != 1:
+                    return JsonResponse(
+                        {
+                            "success": False,
+                            "error": "Payment has already been processed."
+                        },
+                        status=409
+                    )
+
+        except IntegrityError:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "This blockchain transaction has already been used."
+                },
+                status=409
+            )
+
+        logger.info(
+            "Blockchain payment verified successfully "
+            "request_id=%s",
+            land_request.id,
+        )
+
+        return JsonResponse(
+            {
+                "success": True,
+                "tx_hash": tx_hash
+            }
+        )
+
+    except models.Request.DoesNotExist:
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Request not found."
+            },
+            status=404
+        )
+
+    except Exception:
+
+        logger.exception(
+            "Unexpected error while verifying blockchain payment"
+        )
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "An internal error occurred while verifying the payment."
+            },
+            status=500
+        )
+
+
+
+# =========================================================
+# SELLER PENDING LAND TRANSFERS
+# =========================================================
+
+class SellerLandTransfer(LoginRequiredMixin, ListView):
+    template_name = 'user/seller-land-transfer.html'
+    model = models.Request
+
+    def get_queryset(self):
+
+        return self.model.objects.filter(
+            land__user=self.request.user,
+            payment=True,
+            offer_accept=True,
+            inspector_approval=False
+        )
+
+
+# =========================================================
+# GOVERNMENT OFFICIAL LAND RECORDS
+# =========================================================
+
+class GovernmentLandRecordList(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = models.OfficialLandRecord
+    template_name = "dash/official-land-records.html"
+    context_object_name = "records"
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+            "Government Officer",
+            "Land Registrar",
+            "Fard Officer",
+            "Auditor",
+        )
+
+    def get_queryset(self):
+        queryset = (
+            models.OfficialLandRecord.objects
+            .select_related(
+                "land",
+                "land__user",
+                "administrative_area",
+            )
+            .order_by("-pk")
+        )
+        return scope_queryset_by_area(
+            queryset,
+            self.request.user,
+            "administrative_area_id",
+            roles=(
+                "Patwari",
+                "Kanungo",
+                "Tehsildar",
+                "Government Officer",
+                "Land Registrar",
+                "Fard Officer",
+                "Auditor",
+            ),
+        )
+
+
+class GovernmentLandRecordDetail(
+    LoginRequiredMixin,
+    UserPassesTestMixin,
+    DetailView
+):
+    model = models.OfficialLandRecord
+    template_name = "dash/official-land-record-detail.html"
+    context_object_name = "record"
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+            "Government Officer",
+            "Land Registrar",
+            "Fard Officer",
+            "Auditor",
+        )
+
+    def get_queryset(self):
+        queryset = (
+            models.OfficialLandRecord.objects
+            .select_related(
+                "land",
+                "land__user",
+                "administrative_area",
+            )
+        )
+        return scope_queryset_by_area(
+            queryset,
+            self.request.user,
+            "administrative_area_id",
+            roles=(
+                "Patwari",
+                "Kanungo",
+                "Tehsildar",
+                "Government Officer",
+                "Land Registrar",
+                "Fard Officer",
+                "Auditor",
+            ),
+        )
+
+
+# =========================================================
+# =========================================================
+# GOVERNMENT LAND PARCEL MANAGEMENT
+# =========================================================
+
+class GovernmentLandParcelList(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = models.GovernmentLandParcel
+    template_name = "dash/government-land-parcels.html"
+    context_object_name = "parcels"
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+            "Government Officer",
+            "Land Registrar",
+            "Fard Officer",
+            "Auditor",
+        )
+
+    def get_queryset(self):
+        queryset = (
+            models.GovernmentLandParcel.objects
+            .select_related(
+                "administrative_area",
+                "application_land",
+                "application_land__user",
+            )
+            .prefetch_related("ownership_records")
+            .order_by("-pk")
+        )
+        return scope_queryset_by_area(
+            queryset,
+            self.request.user,
+            "administrative_area_id",
+            roles=(
+                "Patwari",
+                "Kanungo",
+                "Tehsildar",
+                "Government Officer",
+                "Land Registrar",
+                "Fard Officer",
+                "Auditor",
+            ),
+        )
+
+
+# =========================================================
+class GovernmentLandParcelDetail(
+    LoginRequiredMixin,
+    UserPassesTestMixin,
+    DetailView
+):
+    model = models.GovernmentLandParcel
+    template_name = "dash/government-land-parcel-detail.html"
+    context_object_name = "parcel"
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Patwari",
+            "Kanungo",
+            "Tehsildar",
+            "Government Officer",
+            "Land Registrar",
+            "Fard Officer",
+            "Auditor",
+        )
+
+    def get_queryset(self):
+        queryset = (
+            models.GovernmentLandParcel.objects
+            .select_related(
+                "administrative_area",
+                "application_land",
+                "application_land__user",
+            )
+            .prefetch_related(
+                "ownership_records",
+                "ownership_records__user",
+                "audit_logs",
+                "audit_logs__performed_by",
+            )
+        )
+        return scope_queryset_by_area(
+            queryset,
+            self.request.user,
+            "administrative_area_id",
+            roles=(
+                "Patwari",
+                "Kanungo",
+                "Tehsildar",
+                "Government Officer",
+                "Land Registrar",
+                "Fard Officer",
+                "Auditor",
+            ),
+        )
+
+
+# =========================================================
+# GOVERNMENT LAND PARCEL CREATE
+# =========================================================
+
+class GovernmentLandParcelCreate(
+    LoginRequiredMixin,
+    UserPassesTestMixin,
+    CreateView
+):
+    model = models.GovernmentLandParcel
+    form_class = GovernmentLandParcelForm
+    template_name = "dash/government-land-parcel-form.html"
+    success_url = reverse_lazy("government-land-parcels")
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Government Officer",
+            "Land Registrar",
+        )
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        allowed_roles = (
+            "Government Officer",
+            "Land Registrar",
+        )
+
+        area = form.cleaned_data.get("administrative_area")
+        application_land = form.cleaned_data.get("application_land")
+
+        # Check authorization again on the server before saving anything.
+        if area is None or not has_area_access(
+            self.request.user,
+            area.pk if area else None,
+            roles=allowed_roles,
+        ):
+            form.add_error(
+                "administrative_area",
+                "You are not authorized to create a parcel in this area.",
+            )
+            return self.form_invalid(form)
+
+        if application_land is not None and not has_land_area_access(
+            self.request.user,
+            application_land.pk,
+            roles=allowed_roles,
+        ):
+            form.add_error(
+                "application_land",
+                "You are not authorized to link land outside your assigned jurisdiction.",
+            )
+            return self.form_invalid(form)
+
+        with transaction.atomic():
+            response = super().form_valid(form)
+
+            models.GovernmentParcelAuditLog.objects.create(
+                parcel=self.object,
+                action="created",
+                performed_by=self.request.user,
+                reason="Government land parcel created.",
+            )
+
+            return response
+
+
+# =========================================================
+# GOVERNMENT FARD MANAGEMENT
+
+
+# =========================================================
+
+class GovernmentFardRequests(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = models.FardRequest
+    template_name = "dash/fard-requests.html"
+    context_object_name = "fard_requests"
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Government Officer",
+            "Fard Officer",
+            "Land Registrar",
+            "Auditor",
+        )
+
+    def get_queryset(self):
+        queryset = (
+            models.FardRequest.objects
+            .select_related(
+                "applicant",
+                "land",
+            )
+            .order_by("-created_at")
+        )
+        return scope_land_related_queryset(
+            queryset,
+            self.request.user,
+            "land",
+            roles=(
+                "Government Officer",
+                "Fard Officer",
+                "Land Registrar",
+                "Auditor",
+            ),
+        )
+
+
+# =========================================================
+# GOVERNMENT FARD REVIEW
+# =========================================================
+
+@login_required
+def government_fard_review(request):
+    if not user_has_government_role(
+        request.user,
+        "Government Officer",
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    if request.method != "POST":
+        return redirect(reverse("government-fard-requests"))
+
+    request_id = request.POST.get("request_id")
+
+    if not request_id:
+        messages.error(request, "Fard request ID is required.")
+        return redirect(reverse("government-fard-requests"))
+
+    try:
+        fard_request = (
+            models.FardRequest.objects
+            .select_related("land")
+            .get(id=request_id)
+        )
+    except models.FardRequest.DoesNotExist:
+        messages.error(request, "Fard request not found.")
+        return redirect(reverse("government-fard-requests"))
+
+    if not has_land_area_access(
+        request.user,
+        fard_request.land_id,
+        roles=("Government Officer",),
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    if fard_request.status != "pending":
+        messages.warning(
+            request,
+            "Only pending Fard requests can be moved to review."
+        )
+        return redirect(reverse("government-fard-requests"))
+
+    fard_request.status = "under_review"
+    fard_request.government_remarks = (
+        request.POST.get(
+            "government_remarks",
+            ""
+        ).strip()
+    )
+    fard_request.reviewed_at = timezone.now()
+
+    fard_request.save(
+        update_fields=[
+            "status",
+            "government_remarks",
+            "reviewed_at",
+            "updated_at",
+        ]
+    )
+
+    messages.success(
+        request,
+        f"Fard request {fard_request.request_no} is now under review."
+    )
+
+    return redirect(reverse("government-fard-requests"))
+
+
+# =========================================================
+# GOVERNMENT FARD DECISION
+# =========================================================
+
+@login_required
+def government_fard_decision(request):
+    if not user_has_government_role(
+        request.user,
+        "Government Officer",
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    if request.method != "POST":
+        return redirect(reverse("government-fard-requests"))
+
+    request_id = request.POST.get("request_id")
+    decision = request.POST.get("decision")
+
+    if not request_id:
+        messages.error(request, "Fard request ID is required.")
+        return redirect(reverse("government-fard-requests"))
+
+    if decision not in ["approved", "rejected"]:
+        messages.error(request, "Invalid Fard decision.")
+        return redirect(reverse("government-fard-requests"))
+
+    try:
+        fard_request = (
+            models.FardRequest.objects
+            .select_related("land")
+            .get(id=request_id)
+        )
+    except models.FardRequest.DoesNotExist:
+        messages.error(request, "Fard request not found.")
+        return redirect(reverse("government-fard-requests"))
+
+    if not has_land_area_access(
+        request.user,
+        fard_request.land_id,
+        roles=("Government Officer",),
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    if fard_request.status != "under_review":
+        messages.warning(
+            request,
+            "Only Fard requests under review can be approved or rejected."
+        )
+        return redirect(reverse("government-fard-requests"))
+
+    government_remarks = request.POST.get(
+        "government_remarks",
+        ""
+    ).strip()
+
+    fard_request.status = decision
+    fard_request.government_remarks = government_remarks
+    fard_request.reviewed_at = timezone.now()
+
+    fard_request.save(
+        update_fields=[
+            "status",
+            "government_remarks",
+            "reviewed_at",
+            "updated_at",
+        ]
+    )
+
+    if decision == "approved":
+        messages.success(
+            request,
+            f"Fard request {fard_request.request_no} approved successfully."
+        )
+    else:
+        messages.warning(
+            request,
+            f"Fard request {fard_request.request_no} rejected."
+        )
+
+    return redirect(reverse("government-fard-requests"))
+
+
+# =========================================================
+# GOVERNMENT ISSUE FARD
+# =========================================================
+
+@login_required
+def government_issue_fard(request):
+    if not user_has_government_role(
+        request.user,
+        "Fard Officer",
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    if request.method != "POST":
+        return redirect(reverse("government-fard-requests"))
+
+    request_id = request.POST.get("request_id")
+
+    if not request_id:
+        messages.error(request, "Fard request ID is required.")
+        return redirect(reverse("government-fard-requests"))
+
+    created_fard = None
+    saved_document = None
+
+    try:
+        with transaction.atomic():
+            # Lock the request so two government users cannot issue
+            # the same approved request at the same time.
+            fard_request = (
+                models.FardRequest.objects
+                .select_for_update()
+                .select_related(
+                    "applicant",
+                    "land",
+                )
+                .get(id=request_id)
+            )
+
+            if not has_land_area_access(
+                request.user,
+                fard_request.land_id,
+                roles=("Fard Officer",),
+            ):
+                return HttpResponse("403 Forbidden", status=403)
+
+            if fard_request.status != "approved":
+                messages.warning(
+                    request,
+                    "Only approved Fard requests can be issued."
+                )
+                return redirect(reverse("government-fard-requests"))
+
+            existing_fard = models.Fard.objects.filter(
+                request=fard_request
+            ).first()
+
+            if existing_fard:
+                messages.warning(
+                    request,
+                    f"Fard {existing_fard.fard_no} has already been issued."
+                )
+                return redirect(reverse("government-fard-requests"))
+
+            # Generate a unique Fard number.
+            fard_no = (
+                f"FARD-ISSUED-"
+                f"{fard_request.land.id}-"
+                f"{random.randint(100000, 999999)}"
+            )
+
+            # Create the DB object first so auto_now_add gives us
+            # the actual issue date used by the PDF.
+            fard = models.Fard.objects.create(
+                fard_no=fard_no,
+                request=fard_request,
+                land=fard_request.land,
+                owner=fard_request.applicant,
+                is_verified=False,
+                remarks=fard_request.government_remarks,
+            )
+
+            created_fard = fard
+
+            # Generate the exact PDF that will be stored and hashed.
+            pdf_buffer = generate_fard_pdf(fard)
+            pdf_bytes = pdf_buffer.getvalue()
+
+            if not pdf_bytes:
+                raise ValueError(
+                    "Fard PDF generation returned an empty document."
+                )
+
+            filename = f"{fard.fard_no}.pdf"
+
+            fard.document.save(
+                filename,
+                ContentFile(pdf_bytes),
+                save=False,
+            )
+
+            # Save the document before calculating its hash.
+            fard.save(
+                update_fields=[
+                    "document",
+                    "updated_at",
+                ]
+            )
+
+            saved_document = fard.document.name
+
+            # IMPORTANT:
+            # Hash the exact file stored by Django, not the original
+            # in-memory PDF buffer.
+            document_hash = calculate_document_hash_hex(
+                fard.document.path
+            )
+
+            # Register the exact stored PDF hash on the blockchain.
+            blockchain_result = register_fard(
+                fard_no=fard.fard_no,
+                land_id=fard.land.id,
+                document_hash=document_hash,
+            )
+
+            if blockchain_result.get("status") != 1:
+                raise RuntimeError(
+                    "Blockchain Fard registration failed."
+                )
+
+            transaction_hash = blockchain_result.get(
+                "transactionHash"
+            )
+
+            if not transaction_hash:
+                raise RuntimeError(
+                    "Blockchain registration succeeded, "
+                    "but no transaction hash was returned."
+                )
+
+            # Only mark the Fard verified after successful blockchain
+            # registration.
+            fard.blockchain_tx_hash = transaction_hash
+            fard.is_verified = True
+
+            fard.save(
+                update_fields=[
+                    "blockchain_tx_hash",
+                    "is_verified",
+                    "updated_at",
+                ]
+            )
+
+            # Only now mark the government request as issued.
+            fard_request.status = "issued"
+            fard_request.reviewed_at = timezone.now()
+
+            fard_request.save(
+                update_fields=[
+                    "status",
+                    "reviewed_at",
+                    "updated_at",
+                ]
+            )
+
+            # Record the successful Fard issuance in the government audit log.
+            models.FardAuditLog.objects.create(
+                fard=fard,
+                action="issued",
+                performed_by=request.user,
+                reason=fard_request.government_remarks,
+                blockchain_tx_hash=transaction_hash,
+                document_hash=document_hash,
+                notes=(
+                    "Fard issued successfully after PDF generation, "
+                    "document hashing, and blockchain registration."
+                ),
+            )
+
+        messages.success(
+            request,
+            f"Fard {fard.fard_no} issued successfully and "
+            f"registered on blockchain."
+        )
+
+    except models.FardRequest.DoesNotExist:
+        messages.error(
+            request,
+            "Fard request not found."
+        )
+
+    except Exception as exc:
+        # Django DB transaction will roll back the Fard record.
+        # Remove the generated file as well because files are not
+        # automatically rolled back with database transactions.
+        if created_fard is not None:
+            try:
+                if created_fard.document:
+                    created_fard.document.delete(save=False)
+            except Exception:
+                pass
+
+        messages.error(
+            request,
+            f"Fard issuance failed: {exc}"
+        )
+
+    return redirect(reverse("government-fard-requests"))
+
+
+# =========================================================
+# PUBLIC FARD VERIFICATION
+# =========================================================
+
+def verify_fard(request):
+    fard_no = request.GET.get("fard_no", "").strip()
+
+    fard = None
+    verification_status = None
+    blockchain_result = None
+    local_document_hash = None
+    verification_error = None
+
+    if fard_no:
+        try:
+            fard = (
+                models.Fard.objects
+                .select_related(
+                    "land",
+                    "owner",
+                    "request",
+                )
+                .get(fard_no=fard_no)
+            )
+
+            # Basic Django record check
+            if (
+                fard.request.status != "issued"
+                or not fard.is_verified
+            ):
+                verification_status = "invalid"
+            else:
+                try:
+                    # Read-only blockchain verification
+                    blockchain_result = verify_fard_on_blockchain(
+                        fard.fard_no
+                    )
+
+                    if not blockchain_result["exists"]:
+                        verification_status = "blockchain_not_found"
+
+                    elif blockchain_result["revoked"]:
+                        verification_status = "revoked"
+
+                    elif int(blockchain_result["landId"]) != int(
+                        fard.land.id
+                    ):
+                        verification_status = "land_mismatch"
+
+                    elif not fard.document:
+                        verification_status = "document_missing"
+
+                    else:
+                        # Calculate the SHA-256 hash of the actual
+                        # PDF stored by Django.
+                        local_document_hash = (
+                            calculate_document_hash_hex(
+                                fard.document.path
+                            )
+                        )
+
+                        blockchain_document_hash = (
+                            blockchain_result["documentHash"]
+                            .replace("0x", "")
+                            .lower()
+                        )
+
+                        if (
+                            local_document_hash.lower()
+                            != blockchain_document_hash
+                        ):
+                            verification_status = "document_tampered"
+                        else:
+                            verification_status = "valid"
+
+                            # Record successful verification only when
+                            # performed by an authenticated government
+                            # superuser.
+                            #
+                            # The same Fard + blockchain transaction +
+                            # document hash must not create duplicate
+                            # verification audit records.
+                            # Public verification remains read-only.
+                            if getattr(
+                                request.user,
+                                "is_superuser",
+                                False
+                            ):
+                                existing_verification = (
+                                    models.FardAuditLog.objects.filter(
+                                        fard=fard,
+                                        action="verified",
+                                        blockchain_tx_hash=(
+                                            fard.blockchain_tx_hash
+                                        ),
+                                        document_hash=(
+                                            local_document_hash
+                                        ),
+                                    )
+                                    .order_by("-created_at")
+                                    .first()
+                                )
+
+                                if existing_verification is None:
+                                    models.FardAuditLog.objects.create(
+                                        fard=fard,
+                                        action="verified",
+                                        performed_by=request.user,
+                                        blockchain_tx_hash=(
+                                            fard.blockchain_tx_hash
+                                        ),
+                                        document_hash=(
+                                            local_document_hash
+                                        ),
+                                        reason="",
+                                        notes=(
+                                            "Fard successfully verified "
+                                            "against blockchain record and "
+                                            "stored document hash."
+                                        ),
+                                    )
+
+                except Exception as exc:
+                    verification_status = "blockchain_error"
+                    verification_error = str(exc)
+
+        except models.Fard.DoesNotExist:
+            verification_status = "not_found"
+
+    return render(
+        request,
+        "dash/fard-verification.html",
+        {
+            "fard": fard,
+            "fard_no": fard_no,
+            "verification_status": verification_status,
+            "blockchain_result": blockchain_result,
+            "local_document_hash": local_document_hash,
+            "verification_error": verification_error,
+        },
+    )
+
+
+# =========================================================
+# GOVERNMENT FARD DETAIL
+# =========================================================
+
+@login_required
+def government_revoke_fard(request):
+    """
+    Government-only Fard revocation.
+
+    The blockchain transaction is the source of truth for revocation.
+    Local database fields store the government audit information.
+    """
+    if not user_has_government_role(
+        request.user,
+        "Fard Officer",
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    if request.method != "POST":
+        return redirect(reverse("government-fard-requests"))
+
+    fard_id = request.POST.get("fard_id")
+    revocation_reason = request.POST.get("revocation_reason", "").strip()
+
+    if not fard_id:
+        messages.error(request, "Fard ID is required.")
+        return redirect(reverse("government-fard-requests"))
+
+    if not revocation_reason:
+        messages.error(request, "Revocation reason is required.")
+        return redirect(reverse("government-fard-detail", kwargs={"pk": fard_id}))
+
+    try:
+        fard = (
+            models.Fard.objects
+            .select_related("request", "land", "owner")
+            .get(id=fard_id)
+        )
+    except models.Fard.DoesNotExist:
+        messages.error(request, "Fard not found.")
+        return redirect(reverse("government-fard-requests"))
+
+    if not has_land_area_access(
+        request.user,
+        fard.land_id,
+        roles=("Fard Officer",),
+    ):
+        return HttpResponse("403 Forbidden", status=403)
+
+    # Prevent duplicate local revocation attempts.
+    if fard.is_revoked:
+        messages.warning(request, "This Fard is already revoked.")
+        return redirect(
+            reverse("government-fard-detail", kwargs={"pk": fard.pk})
+        )
+
+    try:
+        # Blockchain is updated first. If this fails, local DB remains unchanged.
+        blockchain_result = revoke_fard(fard.fard_no)
+
+        if blockchain_result.get("status") != 1:
+            raise RuntimeError("Blockchain revocation transaction failed.")
+
+        transaction_hash = blockchain_result.get("transactionHash")
+
+        if not transaction_hash:
+            raise RuntimeError(
+                "Blockchain revocation succeeded but transaction hash was not returned."
+            )
+
+        # Store the successful blockchain revocation in the local audit record.
+        fard.is_revoked = True
+        fard.revoked_at = timezone.now()
+        fard.revoked_by = request.user
+        fard.revocation_reason = revocation_reason
+        fard.revocation_tx_hash = transaction_hash
+        fard.save(
+            update_fields=[
+                "is_revoked",
+                "revoked_at",
+                "revoked_by",
+                "revocation_reason",
+                "revocation_tx_hash",
+                "updated_at",
+            ]
+        )
+
+        # Record the successful Fard revocation in the government audit log.
+        current_document_hash = ""
+        if fard.document:
+            try:
+                current_document_hash = calculate_document_hash_hex(
+                    fard.document.path
+                )
+            except Exception:
+                current_document_hash = ""
+
+        models.FardAuditLog.objects.create(
+            fard=fard,
+            action="revoked",
+            performed_by=request.user,
+            blockchain_tx_hash=transaction_hash,
+            document_hash=current_document_hash,
+            reason=revocation_reason,
+            notes="Fard revoked successfully on blockchain.",
+        )
+
+        messages.success(
+            request,
+            f"Fard {fard.fard_no} has been revoked successfully. "
+            f"Blockchain TX: {transaction_hash}"
+        )
+
+    except Exception as exc:
+        messages.error(
+            request,
+            f"Fard revocation failed: {exc}"
+        )
+
+    return redirect(
+        reverse("government-fard-detail", kwargs={"pk": fard.pk})
+    )
+
+
+class GovernmentFardDetail(LoginRequiredMixin, UserPassesTestMixin, DetailView):
+    model = models.Fard
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            "Government Officer",
+            "Fard Officer",
+            "Land Registrar",
+            "Auditor",
+        )
+    template_name = "dash/fard-detail.html"
+    context_object_name = "fard"
+
+    def get_queryset(self):
+        queryset = (
+            models.Fard.objects
+            .select_related(
+                "request",
+                "land",
+                "owner",
+                "revoked_by",
+            )
+            .prefetch_related(
+                "audit_logs__performed_by",
+            )
+        )
+        return scope_land_related_queryset(
+            queryset,
+            self.request.user,
+            "land",
+            roles=(
+                "Government Officer",
+                "Fard Officer",
+                "Land Registrar",
+                "Auditor",
+            ),
+        )
+
+
+# =========================================================
+# COURT CASES AND VERIFIED COURT ORDERS
+# =========================================================
+
+COURT_VIEW_ROLES = (
+    "Patwari",
+    "Kanungo",
+    "Tehsildar",
+    "Government Officer",
+    "Land Registrar",
+    "Auditor",
+)
+
+COURT_VERIFY_ROLES = (
+    "Tehsildar",
+    "Government Officer",
+    "Land Registrar",
+)
+
+
+def _court_case_has_area_access(user, court_case, roles=None):
+    """
+    Fail closed when a linked land record has no official area.
+    If a case links both a Land and a government parcel, the user
+    must have access to both linked areas.
+    """
+    if not getattr(user, "is_authenticated", False):
+        return False
+
+    if user.is_superuser:
+        return True
+
+    roles = roles or COURT_VIEW_ROLES
+
+    if not user.groups.filter(name__in=roles).exists():
+        return False
+
+    linked_area_ids = []
+
+    if court_case.parcel_id:
+        parcel_area_id = (
+            models.GovernmentLandParcel.objects
+            .filter(pk=court_case.parcel_id)
+            .values_list("administrative_area_id", flat=True)
+            .first()
+        )
+        if parcel_area_id is None:
+            return False
+        linked_area_ids.append(parcel_area_id)
+
+    if court_case.land_id:
+        land_area_id = (
+            models.OfficialLandRecord.objects
+            .filter(land_id=court_case.land_id)
+            .values_list("administrative_area_id", flat=True)
+            .first()
+        )
+        if land_area_id is None:
+            return False
+        linked_area_ids.append(land_area_id)
+
+    if not linked_area_ids:
+        return False
+
+    return all(
+        has_area_access(user, area_id, roles=roles)
+        for area_id in linked_area_ids
+    )
+
+
+def _court_cases_visible_to(user):
+    """Build a jurisdiction-scoped court-case queryset."""
+    from django.db.models import Q
+    from app.government_access import area_ids_for_user
+
+    queryset = (
+        models.LandCourtCase.objects
+        .select_related(
+            "land",
+            "parcel",
+            "parcel__administrative_area",
+            "created_by",
+        )
+        .prefetch_related("orders")
+        .order_by("-created_at")
+    )
+
+    if not getattr(user, "is_authenticated", False):
+        return queryset.none()
+
+    if user.is_superuser:
+        return queryset
+
+    allowed_ids = area_ids_for_user(user, roles=COURT_VIEW_ROLES)
+    if not allowed_ids:
+        return queryset.none()
+
+    # Cases linked to a parcel only, with a matching assigned area.
+    parcel_only = Q(
+        parcel__isnull=False,
+        parcel__administrative_area_id__in=allowed_ids,
+        land__isnull=True,
+    )
+
+    # Cases linked to a land record only, with a mapped official area.
+    land_only = Q(
+        land__isnull=False,
+        land__official_record__administrative_area_id__in=allowed_ids,
+        parcel__isnull=True,
+    )
+
+    # If both links exist, BOTH areas must be within the user's scope.
+    both_links = (
+        Q(
+            parcel__isnull=False,
+            parcel__administrative_area_id__in=allowed_ids,
+        )
+        & Q(
+            land__isnull=False,
+            land__official_record__administrative_area_id__in=allowed_ids,
+        )
+    )
+
+    return queryset.filter(
+        parcel_only | land_only | both_links
+    ).distinct()
+
+
+@login_required
+def government_court_case_list(request):
+    if not user_has_government_role(request.user, *COURT_VIEW_ROLES):
+        return HttpResponse("Forbidden", status=403)
+
+    cases = _court_cases_visible_to(request.user)
+
+    return render(
+        request,
+        "dash/government-court-cases.html",
+        {"court_cases": cases},
+    )
+
+
+@login_required
+def government_court_case_detail(request, pk):
+    if not user_has_government_role(request.user, *COURT_VIEW_ROLES):
+        return HttpResponse("Forbidden", status=403)
+
+    court_case = get_object_or_404(
+        _court_cases_visible_to(request.user).prefetch_related(
+            "orders__verified_by",
+            "orders__recorded_by",
+            "orders__audit_logs__performed_by",
+        ),
+        pk=pk,
+    )
+
+    # Keep the UI permission identical to the verification endpoint:
+    # authorized role AND jurisdiction access are both required.
+    can_verify_orders = _court_case_has_area_access(
+        request.user,
+        court_case,
+        roles=COURT_VERIFY_ROLES,
+    )
+
+    return render(
+        request,
+        "dash/government-court-case-detail.html",
+        {
+            "court_case": court_case,
+            "can_verify_orders": can_verify_orders,
+            "can_manage_orders": can_verify_orders,
+        },
+    )
+
+
+@login_required
+def verify_government_court_order(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    order = get_object_or_404(
+        models.LandCourtOrder.objects.select_related(
+            "court_case",
+            "court_case__land",
+            "court_case__parcel",
+        ),
+        pk=pk,
+    )
+
+    court_case = order.court_case
+
+    if not _court_case_has_area_access(
+        request.user,
+        court_case,
+        roles=COURT_VERIFY_ROLES,
+    ):
+        return HttpResponse("Forbidden", status=403)
+
+    reference = request.POST.get(
+        "verification_reference", ""
+    ).strip()
+
+    confirmed = request.POST.get("confirm_official_source") == "yes"
+
+    if not reference:
+        messages.error(
+            request,
+            "Official verification reference is required.",
+        )
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    if len(reference) > 255:
+        messages.error(
+            request,
+            "Verification reference must be 255 characters or fewer.",
+        )
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    if not confirmed:
+        messages.error(
+            request,
+            "Confirm that the order was checked against its official source.",
+        )
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    import hashlib
+
+    try:
+        with transaction.atomic():
+            # Re-read the order before changing verification state.
+            locked_order = (
+                models.LandCourtOrder.objects
+                .select_for_update()
+                .select_related("court_case")
+                .get(pk=pk)
+            )
+
+            if locked_order.is_verified:
+                messages.warning(
+                    request,
+                    "This order is already verified. Re-verification is not allowed.",
+                )
+                return redirect(
+                    "government-court-case-detail",
+                    pk=court_case.pk,
+                )
+
+            # Re-check jurisdiction immediately before saving.
+            if not _court_case_has_area_access(
+                request.user,
+                locked_order.court_case,
+                roles=COURT_VERIFY_ROLES,
+            ):
+                return HttpResponse("Forbidden", status=403)
+
+            document_hash = ""
+
+            if locked_order.document:
+                digest = hashlib.sha256()
+                locked_order.document.open("rb")
+                try:
+                    for chunk in locked_order.document.chunks():
+                        digest.update(chunk)
+                finally:
+                    locked_order.document.close()
+
+                document_hash = digest.hexdigest()
+
+            locked_order.is_verified = True
+            locked_order.verified_by = request.user
+            locked_order.verified_at = timezone.now()
+            locked_order.verification_reference = reference
+            locked_order.save(
+                update_fields=[
+                    "is_verified",
+                    "verified_by",
+                    "verified_at",
+                    "verification_reference",
+                    "updated_at",
+                ]
+            )
+
+            models.LandCourtOrderAuditLog.objects.create(
+                court_order=locked_order,
+                action="verified",
+                performed_by=request.user,
+                reason="Court order verified against its official source.",
+                source_reference=reference,
+                document_sha256=document_hash,
+                notes=(
+                    "Document SHA-256 recorded."
+                    if document_hash
+                    else "No document file was attached at verification time."
+                ),
+            )
+
+    except models.LandCourtOrder.DoesNotExist:
+        return HttpResponse("Not found", status=404)
+
+    messages.success(
+        request,
+        "Court order verification and audit record saved.",
+    )
+
+    return redirect(
+        "government-court-case-detail",
+        pk=court_case.pk,
+    )
+
+
+@login_required
+def update_government_court_order(request, pk):
+    """
+    Update a verified active court order's status/restriction.
+    Every actual change is recorded in the append-only audit log.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    order = get_object_or_404(
+        models.LandCourtOrder.objects.select_related(
+            "court_case",
+            "court_case__land",
+            "court_case__parcel",
+        ),
+        pk=pk,
+    )
+
+    court_case = order.court_case
+
+    if not _court_case_has_area_access(
+        request.user,
+        court_case,
+        roles=COURT_VERIFY_ROLES,
+    ):
+        return HttpResponse("Forbidden", status=403)
+
+    new_status = request.POST.get("status", "").strip()
+    new_blocks_transfer = (
+        request.POST.get("blocks_transfer") == "yes"
+    )
+    reason = request.POST.get("reason", "").strip()
+    source_reference = request.POST.get(
+        "source_reference", ""
+    ).strip()
+    confirmed = (
+        request.POST.get("confirm_official_source") == "yes"
+    )
+
+    allowed_statuses = {
+        value
+        for value, label in models.LandCourtOrder.STATUS_CHOICES
+    }
+
+    if new_status not in allowed_statuses:
+        messages.error(request, "Invalid court-order status.")
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    if not reason:
+        messages.error(
+            request,
+            "A reason for the court-order change is required.",
+        )
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    if len(reason) > 5000:
+        messages.error(request, "Reason is too long.")
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    if not source_reference or len(source_reference) > 255:
+        messages.error(
+            request,
+            "A valid official court reference is required.",
+        )
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    if not confirmed:
+        messages.error(
+            request,
+            "Confirm that the change was checked against its official source.",
+        )
+        return redirect(
+            "government-court-case-detail",
+            pk=court_case.pk,
+        )
+
+    try:
+        with transaction.atomic():
+            locked_order = (
+                models.LandCourtOrder.objects
+                .select_for_update()
+                .select_related("court_case")
+                .get(pk=pk)
+            )
+
+            # Re-check access immediately before writing.
+            if not _court_case_has_area_access(
+                request.user,
+                locked_order.court_case,
+                roles=COURT_VERIFY_ROLES,
+            ):
+                return HttpResponse("Forbidden", status=403)
+
+            if not locked_order.is_verified:
+                messages.error(
+                    request,
+                    "Only verified court orders can be changed.",
+                )
+                return redirect(
+                    "government-court-case-detail",
+                    pk=locked_order.court_case_id,
+                )
+
+            # Terminal statuses cannot be reactivated or modified
+            # through this endpoint. Record a new official order instead.
+            if locked_order.status != "active":
+                messages.error(
+                    request,
+                    "This order is no longer active. "
+                    "Its status cannot be reactivated or edited here.",
+                )
+                return redirect(
+                    "government-court-case-detail",
+                    pk=locked_order.court_case_id,
+                )
+
+            old_status = locked_order.status
+            old_blocks_transfer = locked_order.blocks_transfer
+
+            status_changed = old_status != new_status
+            restriction_changed = (
+                old_blocks_transfer != new_blocks_transfer
+            )
+
+            if not status_changed and not restriction_changed:
+                messages.warning(
+                    request,
+                    "No changes were submitted.",
+                )
+                return redirect(
+                    "government-court-case-detail",
+                    pk=locked_order.court_case_id,
+                )
+
+            locked_order.status = new_status
+            locked_order.blocks_transfer = new_blocks_transfer
+            locked_order.save(
+                update_fields=[
+                    "status",
+                    "blocks_transfer",
+                    "updated_at",
+                ]
+            )
+
+            if status_changed:
+                models.LandCourtOrderAuditLog.objects.create(
+                    court_order=locked_order,
+                    action="status_changed",
+                    performed_by=request.user,
+                    reason=reason,
+                    source_reference=source_reference,
+                    notes=(
+                        f"Status changed from {old_status} "
+                        f"to {new_status}."
+                    ),
+                )
+
+            if restriction_changed:
+                models.LandCourtOrderAuditLog.objects.create(
+                    court_order=locked_order,
+                    action="restriction_changed",
+                    performed_by=request.user,
+                    reason=reason,
+                    source_reference=source_reference,
+                    notes=(
+                        "Transfer restriction changed from "
+                        f"{old_blocks_transfer} to "
+                        f"{new_blocks_transfer}."
+                    ),
+                )
+
+    except models.LandCourtOrder.DoesNotExist:
+        return HttpResponse("Not found", status=404)
+
+    messages.success(
+        request,
+        "Court order updated and audit history recorded.",
+    )
+    return redirect(
+        "government-court-case-detail",
+        pk=court_case.pk,
+    )

@@ -6,7 +6,7 @@
 
     <div id="content">
 
-        <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
+        <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow verify-transfer-topbar">
             <h1 class="h3 mb-0 text-gray-800">
                 Verify Transfer
             </h1>
@@ -14,9 +14,9 @@
 
         <div class="container-fluid">
 
-            <div class="card shadow mb-4">
+            <div class="card shadow mb-4 verify-transfer-card">
 
-                <div class="card-header py-3">
+                <div class="card-header py-3 verify-transfer-card-header">
                     <h6 class="m-0 font-weight-bold text-primary">
                         Pending Land Transfers
                     </h6>
@@ -24,9 +24,9 @@
 
                 <div class="card-body">
 
-                    <div class="table-responsive">
+                    <div class="table-responsive verify-transfer-table-wrap">
 
-                        <table class="table table-bordered" width="100%" cellspacing="0">
+                        <table class="table table-bordered verify-transfer-table" width="100%" cellspacing="0">
 
                             <thead>
                                 <tr>
@@ -66,7 +66,7 @@
                                     </td>
 
                                     <td>
-                                        <span class="badge bg-success" style="color:white;">
+                                        <span class="badge bg-success verify-transfer-payment-badge" style="color:white;">
                                             Payment Completed
                                         </span>
                                     </td>
@@ -74,7 +74,7 @@
                                     <td>
                                         <button
                                             type="button"
-                                            class="btn btn-danger btn-sm"
+                                            class="btn btn-danger btn-sm verify-transfer-action"
                                             onclick="startTransfer({{ i.id }})"
                                         >
                                             Transfer Ownership
@@ -86,7 +86,7 @@
                                 {% empty %}
 
                                 <tr>
-                                    <td colspan="6" class="text-center">
+                                    <td colspan="6" class="text-center verify-transfer-empty">
                                         No pending land transfers.
                                     </td>
                                 </tr>
@@ -109,6 +109,122 @@
 
 </div>
 
+
+
+<style>
+/* VERIFY TRANSFER — GUI POLISH */
+.verify-transfer-topbar {
+    border-left: 4px solid #e74a3b;
+    border-radius: 0 10px 10px 0;
+    min-height: 68px;
+    padding-left: 1.25rem;
+}
+.verify-transfer-topbar h1 {
+    font-weight: 700;
+    letter-spacing: -.35px;
+}
+.verify-transfer-card {
+    border: 1px solid #e8edf4;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 8px 26px rgba(31,45,61,.07) !important;
+}
+.verify-transfer-card-header {
+    padding: 1.1rem 1.25rem !important;
+    background: linear-gradient(135deg,#fff,#f7f9fc);
+    border-bottom: 1px solid #e8edf4;
+}
+.verify-transfer-card-header h6 {
+    color: #344767 !important;
+    font-size: .95rem;
+    font-weight: 700 !important;
+}
+.verify-transfer-card .card-body { padding: 1.25rem; }
+.verify-transfer-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e8edf4;
+    border-radius: 10px;
+}
+.verify-transfer-table {
+    min-width: 900px;
+    margin-bottom: 0;
+    border-color: #e8edf4;
+}
+.verify-transfer-table thead th {
+    padding: 1rem .85rem;
+    background: #f5f7fb;
+    color: #46536a;
+    border-bottom: 1px solid #e1e7ef;
+    font-size: .76rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.verify-transfer-table tbody td {
+    padding: .95rem .85rem;
+    color: #46536a;
+    border-color: #edf0f5;
+    vertical-align: middle;
+}
+.verify-transfer-table tbody tr { transition: background-color .18s ease; }
+.verify-transfer-table tbody tr:hover { background: #f8faff; }
+.verify-transfer-table tbody td:nth-child(3),
+.verify-transfer-table tbody td:nth-child(4) {
+    max-width: 230px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: .82rem;
+}
+.verify-transfer-payment-badge {
+    display: inline-block;
+    padding: .5rem .7rem;
+    border-radius: 20px;
+    font-size: .72rem;
+    font-weight: 700;
+    white-space: nowrap;
+    background-color: #1cc88a !important;
+}
+.verify-transfer-action {
+    min-width: 155px;
+    padding: .6rem .85rem;
+    border: 0;
+    border-radius: 8px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 3px 9px rgba(231,74,59,.16);
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+.verify-transfer-action:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(231,74,59,.22);
+}
+.verify-transfer-action:focus-visible {
+    outline: 3px solid rgba(231,74,59,.3);
+    outline-offset: 3px;
+}
+.verify-transfer-empty {
+    padding: 2.5rem 1rem !important;
+    color: #78859a !important;
+    font-weight: 600;
+}
+@media (max-width: 767.98px) {
+    .verify-transfer-topbar { min-height: 58px; padding-left: .85rem; }
+    .verify-transfer-topbar h1 { font-size: 1.15rem; }
+    .verify-transfer-card .card-body { padding: .8rem; }
+    .verify-transfer-card-header { padding: .9rem 1rem !important; }
+    .verify-transfer-table thead th,
+    .verify-transfer-table tbody td { padding: .75rem .65rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .verify-transfer-table tbody tr,
+    .verify-transfer-action { transition: none; }
+    .verify-transfer-action:hover { transform: none; }
+}
+/* END VERIFY TRANSFER GUI POLISH */
+</style>
 
 <script>
 

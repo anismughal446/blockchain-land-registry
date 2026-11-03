@@ -1,67 +1,653 @@
 {% extends 'user/base.html' %}
-{% block content %}
 {% load static %}
-<!-- Content Wrapper -->
-<div id="content-wrapper" class="d-flex flex-column">
+{% block content %}
+<style>
+    .citizen-add-property-page {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding: 26px 28px 34px;
+        color: #1e293b;
+        --pk-green: #176b45;
+        --pk-green-dark: #104d34;
+        --pk-navy: #142c45;
+        --pk-muted: #64748b;
+        --pk-border: #dce6e1;
+        --pk-soft: #f3f8f5;
+    }
 
-    <!-- Main Content -->
-    <div id="content">
+    .citizen-add-property-page *,
+    .citizen-add-property-page *::before,
+    .citizen-add-property-page *::after {
+        box-sizing: border-box;
+    }
 
-        <!-- Topbar -->
-        <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
-            <h1 class="h3 mb-0 text-gray-800" style="text-align: center;">Dashboard</h1>
-        </nav>
-        <!-- End of Topbar -->
+    .citizen-add-property-page .property-page-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 24px;
+    }
 
-        <!-- Begin Page Content -->
-        <div class="container-fluid" style="background-color: white;">
+    .citizen-add-property-page .property-eyebrow {
+        margin-bottom: 7px;
+        color: var(--pk-green);
+        font-size: .76rem;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
 
-            <!-- Content Row -->
-            <div class="row" >
+    .citizen-add-property-page .property-page-heading h1 {
+        margin: 0 0 8px;
+        color: var(--pk-navy);
+        font-size: clamp(1.65rem, 3vw, 2.15rem);
+        font-weight: 800;
+        letter-spacing: -.035em;
+    }
 
-                <!-- Earnings (Monthly) Card Example -->
-                <div class="col-xl-6 col-md-6 mb-4">
-                    <div class="card border-left-primary shadow h-100 py-2">
-                        <div class="card-body">
-                            <div class="row no-gutters align-items-center">
-                                <div class="col">
-                                    
-                                    <form action="{% url 'user-add-land' %}" method="POST" enctype="multipart/form-data">
-                                        {% csrf_token %}
-                                        <div class="mb-3">
-                                            <label for="exampleFormControlInput1" class="form-label">Area(SqFt)</label>
-                                            <input type="number" name="area" class="form-control" id="exampleFormControlInput1" placeholder="Enter area in SqFt">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label for="exampleFormControlInput1" class="form-label">Address</label>
-                                            <input type="text" name="address" class="form-control" id="exampleFormControlInput1" placeholder="Enter Land Address">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label for="exampleFormControlInput1" class="form-label">Land Price</label>
-                                            <input type="number" name="price" class="form-control" id="exampleFormControlInput1" placeholder="Enter Land Price">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label for="exampleFormControlInput1" class="form-label">Survey No.</label>
-                                            <input type="text" name="survey" class="form-control" id="exampleFormControlInput1" placeholder="Survey No.">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label for="formFile"  class="form-label">Land Document</label>
-                                            <input class="form-control" name="document" type="file" id="formFile">
-                                        </div>
-                                        <button type="submit" class="btn btn-primary">
-                                            Submit
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+    .citizen-add-property-page .property-page-heading p {
+        margin: 0;
+        color: var(--pk-muted);
+        line-height: 1.65;
+    }
+
+    .citizen-add-property-page .property-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(250px, .85fr);
+        align-items: start;
+        gap: 22px;
+    }
+
+    .citizen-add-property-page .property-panel,
+    .citizen-add-property-page .property-help-card {
+        min-width: 0;
+        border: 1px solid var(--pk-border);
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: 0 8px 28px rgba(20, 44, 69, .055);
+    }
+
+    .citizen-add-property-page .property-panel {
+        padding: 26px;
+    }
+
+    .citizen-add-property-page .property-section-heading {
+        display: flex;
+        align-items: flex-start;
+        gap: 13px;
+        margin-bottom: 23px;
+    }
+
+    .citizen-add-property-page .property-section-icon,
+    .citizen-add-property-page .property-help-icon {
+        display: inline-flex;
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 13px;
+        background: #e8f5ed;
+        color: var(--pk-green);
+        font-size: 1.1rem;
+    }
+
+    .citizen-add-property-page .property-section-heading h2 {
+        margin: 1px 0 6px;
+        color: var(--pk-navy);
+        font-size: 1.2rem;
+        font-weight: 800;
+    }
+
+    .citizen-add-property-page .property-section-heading p {
+        margin: 0;
+        color: var(--pk-muted);
+        font-size: .91rem;
+        line-height: 1.6;
+    }
+
+    .citizen-add-property-page .property-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .citizen-add-property-page .property-field {
+        min-width: 0;
+        margin-bottom: 0;
+    }
+
+    .citizen-add-property-page .property-field-full {
+        grid-column: 1 / -1;
+    }
+
+    .citizen-add-property-page .property-field label {
+        display: block;
+        margin-bottom: 8px;
+        color: #24384b;
+        font-size: .9rem;
+        font-weight: 700;
+    }
+
+    .citizen-add-property-page .property-field .form-control {
+        width: 100%;
+        min-width: 0;
+        min-height: 46px;
+        border: 1px solid #d5e0dc;
+        border-radius: 10px;
+        background-color: #fff;
+        color: #1e293b;
+        box-shadow: none;
+    }
+
+    .citizen-add-property-page .property-field .form-control:focus {
+        border-color: var(--pk-green);
+        box-shadow: 0 0 0 3px rgba(23, 107, 69, .12);
+    }
+
+    .citizen-add-property-page .property-field input[type="file"].form-control {
+        height: auto;
+        min-height: 48px;
+        padding: 8px;
+        background: #f8fbf9;
+    }
+
+    .citizen-add-property-page .property-field input[type="file"]::file-selector-button {
+        margin-right: 12px;
+        padding: 8px 11px;
+        border: 0;
+        border-radius: 7px;
+        background: #e3f1e8;
+        color: var(--pk-green-dark);
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .citizen-add-property-page .property-field .form-text {
+        display: block;
+        margin-top: 7px;
+        color: var(--pk-muted);
+        font-size: .81rem;
+        line-height: 1.55;
+    }
+
+    .citizen-add-property-page .property-upload-box {
+        padding: 17px;
+        border: 1px dashed #a9cbb8;
+        border-radius: 13px;
+        background: #f7fbf8;
+    }
+
+    .citizen-add-property-page .property-notice {
+        margin: 22px 0;
+        padding: 13px 15px;
+        border: 1px solid #d7e8f5;
+        border-radius: 11px;
+        background: #f1f7fc;
+        color: #34516a;
+        font-size: .88rem;
+        line-height: 1.6;
+    }
+
+    .citizen-add-property-page .property-submit-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        padding-top: 3px;
+    }
+
+    .citizen-add-property-page .property-submit-btn {
+        min-height: 46px;
+        padding: 11px 20px;
+        border: 1px solid var(--pk-green);
+        border-radius: 10px;
+        background: var(--pk-green);
+        color: #fff;
+        font-weight: 750;
+        transition: background .2s ease, transform .2s ease;
+    }
+
+    .citizen-add-property-page .property-submit-btn:hover {
+        transform: translateY(-1px);
+        border-color: var(--pk-green-dark);
+        background: var(--pk-green-dark);
+        color: #fff;
+    }
+
+    .citizen-add-property-page .property-help-card {
+        margin-bottom: 18px;
+        padding: 22px;
+    }
+
+    .citizen-add-property-page .property-help-card:last-child {
+        margin-bottom: 0;
+    }
+
+    .citizen-add-property-page .property-help-card h3 {
+        margin: 15px 0 10px;
+        color: var(--pk-navy);
+        font-size: 1.04rem;
+        font-weight: 800;
+    }
+
+    .citizen-add-property-page .property-help-card p,
+    .citizen-add-property-page .property-help-card li {
+        color: var(--pk-muted);
+        font-size: .89rem;
+        line-height: 1.7;
+    }
+
+    .citizen-add-property-page .property-help-card ul {
+        margin: 0;
+        padding-left: 19px;
+    }
+
+    .citizen-add-property-page .property-help-card li {
+        margin-bottom: 8px;
+    }
+
+    .citizen-add-property-page .property-pakistan-banner {
+        position: relative;
+        overflow: hidden;
+        margin-bottom: 18px;
+        padding: 22px;
+        border-radius: 18px;
+        background: linear-gradient(135deg, #103f31, #176b45 70%, #2c8158);
+        color: #fff;
+    }
+
+    .citizen-add-property-page .property-pakistan-banner::after {
+        position: absolute;
+        top: -30px;
+        right: -18px;
+        width: 125px;
+        height: 125px;
+        border: 1px solid rgba(255,255,255,.19);
+        border-radius: 50%;
+        box-shadow: 0 0 0 18px rgba(255,255,255,.045),
+                    0 0 0 38px rgba(255,255,255,.035);
+        content: "";
+        pointer-events: none;
+    }
+
+    .citizen-add-property-page .property-pakistan-banner .banner-label {
+        position: relative;
+        z-index: 1;
+        margin-bottom: 9px;
+        color: #d5f0df;
+        font-size: .76rem;
+        font-weight: 800;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+    }
+
+    .citizen-add-property-page .property-pakistan-banner h3 {
+        position: relative;
+        z-index: 1;
+        margin: 0 0 8px;
+        color: #fff;
+        font-size: 1.2rem;
+        font-weight: 800;
+    }
+
+    .citizen-add-property-page .property-pakistan-banner p {
+        position: relative;
+        z-index: 1;
+        margin: 0;
+        color: #edf8f1;
+        font-size: .89rem;
+        line-height: 1.65;
+    }
+
+    .citizen-add-property-page .property-help-link {
+        color: var(--pk-green);
+        font-weight: 700;
+    }
+
+    @media (max-width: 991.98px) {
+        .citizen-add-property-page .property-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .citizen-add-property-page .property-aside {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .citizen-add-property-page .property-aside > * {
+            margin-bottom: 0;
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .citizen-add-property-page {
+            padding: 18px 12px 26px;
+        }
+
+        .citizen-add-property-page .property-page-heading {
+            align-items: flex-start;
+            flex-direction: column;
+            margin-bottom: 18px;
+        }
+
+        .citizen-add-property-page .property-panel {
+            padding: 19px 15px;
+        }
+
+        .citizen-add-property-page .property-form-grid,
+        .citizen-add-property-page .property-aside {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .citizen-add-property-page .property-field-full {
+            grid-column: auto;
+        }
+
+        .citizen-add-property-page .property-help-card {
+            padding: 19px;
+        }
+
+        .citizen-add-property-page .property-submit-row,
+        .citizen-add-property-page .property-submit-btn {
+            width: 100%;
+        }
+    }
+
+    .citizen-add-property-page .property-alert {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin: 0 0 20px;
+        padding: 14px 16px;
+        border: 1px solid;
+        border-radius: 12px;
+        line-height: 1.55;
+        overflow-wrap: anywhere;
+    }
+
+    .citizen-add-property-page .property-alert-error {
+        color: #842029;
+        background: #fff1f1;
+        border-color: #f1b9be;
+    }
+
+    .citizen-add-property-page .property-alert-success {
+        color: #155b38;
+        background: #edf9f0;
+        border-color: #b8e2c5;
+    }
+
+    .citizen-add-property-page .property-alert i {
+        margin-top: 3px;
+        flex: 0 0 auto;
+    }
+
+
+/* ADD-PROPERTY-GUI-POLISH-20261102 */
+
+/* Consistent form interaction */
+.citizen-add-property-page .property-field .form-control {
+    transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.citizen-add-property-page .property-field .form-control:hover {
+    border-color: #a9cbb8;
+}
+
+.citizen-add-property-page .property-field label .text-danger {
+    font-weight: 800;
+}
+
+/* Upload area interaction */
+.citizen-add-property-page .property-upload-box {
+    transition: border-color .18s ease, background .18s ease;
+}
+
+.citizen-add-property-page .property-upload-box:focus-within {
+    border-color: var(--pk-green);
+    background: #f0f8f3;
+}
+
+/* Align submit and cancel actions */
+.citizen-add-property-page .property-submit-row {
+    margin-top: 6px;
+}
+
+.citizen-add-property-page .property-submit-row .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 46px;
+    text-align: center;
+}
+
+.citizen-add-property-page .property-submit-row .btn-light {
+    border: 1px solid var(--pk-border);
+    color: #344a3f;
+}
+
+.citizen-add-property-page .property-submit-row .btn-light:hover {
+    border-color: #b8cfc0;
+    background: #f3f8f5;
+}
+
+/* Accessible keyboard navigation */
+.citizen-add-property-page a:focus-visible,
+.citizen-add-property-page button:focus-visible,
+.citizen-add-property-page input:focus-visible {
+    outline: 3px solid rgba(23,107,69,.25);
+    outline-offset: 3px;
+}
+
+/* Keep long validation messages readable */
+.citizen-add-property-page .property-alert > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Responsive spacing */
+@media (max-width: 575.98px) {
+    .citizen-add-property-page .property-page-heading .btn {
+        width: 100%;
+        text-align: center;
+    }
+
+    .citizen-add-property-page .property-submit-row {
+        gap: 9px;
+    }
+
+    .citizen-add-property-page .property-submit-row .btn {
+        width: 100%;
+    }
+
+    .citizen-add-property-page .property-section-heading {
+        gap: 10px;
+    }
+
+    .citizen-add-property-page .property-section-icon {
+        flex-basis: 38px;
+        width: 38px;
+        height: 38px;
+    }
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    .citizen-add-property-page *,
+    .citizen-add-property-page *::before,
+    .citizen-add-property-page *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+    }
+}
+
+</style>
+
+<main class="citizen-add-property-page">
+    <header class="property-page-heading">
+        <div>
+            <div class="property-eyebrow">Pakistan Land Records · Citizen Portal</div>
+            <h1>Register a Property</h1>
+            <p>Submit your property information and supporting document for review.</p>
+        </div>
+        <a class="btn btn-outline-primary" href="{% url 'my-land' %}">
+            <i class="fas fa-arrow-left mr-1" aria-hidden="true"></i> My Properties
+        </a>
+    </header>
+
+    <div class="property-layout">
+        <section class="property-panel" aria-labelledby="property-form-title">
+            <div class="property-section-heading">
+                <div class="property-section-icon">
+                    <i class="fas fa-file-signature" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <h2 id="property-form-title">Property information</h2>
+                    <p>Enter details that match your available property documents.</p>
                 </div>
             </div>
 
-        </div>
-        <!-- /.container-fluid -->
-    </div>
-    <!-- End of Main Content -->
+            {% if msg %}
+                <div class="property-alert property-alert-error" role="alert">
+                    <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                    <div>{{ msg }}</div>
+                </div>
+            {% endif %}
 
-    {% endblock %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="property-alert {% if message.tags == 'success' %}property-alert-success{% else %}property-alert-error{% endif %}"
+                         role="status">
+                        <i class="{% if message.tags == 'success' %}fas fa-check-circle{% else %}fas fa-info-circle{% endif %}"
+                           aria-hidden="true"></i>
+                        <div>{{ message }}</div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            <form action="{% url 'user-add-land' %}" method="POST"
+                  enctype="multipart/form-data">
+                {% csrf_token %}
+
+                <div class="property-form-grid">
+                    <div class="form-group property-field">
+                        <label for="property-area">Property area (square feet) <span class="text-danger">*</span></label>
+                        <input type="number" name="area" class="form-control"
+                               id="property-area" placeholder="e.g. 2500"
+                               min="1" step="1" required
+                               value="{{ form_values.area|default:'' }}">
+                        <small class="form-text">
+                            Enter the area using the unit expected by this form.
+                        </small>
+                    </div>
+
+                    <div class="form-group property-field">
+                        <label for="property-price">Asking price (PKR) <span class="text-danger">*</span></label>
+                        <input type="number" name="price" class="form-control"
+                               id="property-price" placeholder="e.g. 8500000"
+                               min="1" step="1" required
+                               value="{{ form_values.price|default:'' }}">
+                        <small class="form-text">
+                            Enter the amount in Pakistani rupees.
+                        </small>
+                    </div>
+
+                    <div class="form-group property-field property-field-full">
+                        <label for="property-address">Complete property address <span class="text-danger">*</span></label>
+                        <input type="text" name="address" class="form-control"
+                               id="property-address"
+                               placeholder="e.g. House 12, Street 4, Sector G-11, Islamabad"
+                               maxlength="255" required
+                               value="{{ form_values.address|default:'' }}">
+                        <small class="form-text">
+                            Include the available street, locality, sector or village details.
+                        </small>
+                    </div>
+
+                    <div class="form-group property-field property-field-full">
+                        <label for="property-survey">Survey / plot / khasra reference</label>
+                        <input type="text" name="survey" class="form-control"
+                               id="property-survey"
+                               placeholder="Enter the reference shown on your documents"
+                               maxlength="255"
+                               value="{{ form_values.survey|default:'' }}">
+                        <small class="form-text">
+                            Use the reference printed on your supporting records, if available.
+                        </small>
+                    </div>
+
+                    <div class="form-group property-field property-field-full">
+                        <label for="property-document">Supporting land document <span class="text-danger">*</span></label>
+                        <div class="property-upload-box">
+                            <input class="form-control" name="document" type="file"
+                                   id="property-document" required
+                                   accept=".pdf,.jpg,.jpeg,.png">
+                            <small class="form-text">
+                                Accepted formats: PDF, JPG, JPEG and PNG. Choose a clear,
+                                readable copy of your supporting document.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="property-notice" role="note">
+                    <i class="fas fa-info-circle mr-1" aria-hidden="true"></i>
+                    <strong>Please note:</strong> submitting a property does not itself
+                    confirm government ownership or official verification.
+                </div>
+
+                <div class="property-submit-row">
+                    <button type="submit" class="btn property-submit-btn">
+                        <i class="fas fa-paper-plane mr-1" aria-hidden="true"></i>
+                        Submit property
+                    </button>
+                    <a href="{% url 'my-land' %}" class="btn btn-light">
+                        Cancel
+                    </a>
+                </div>
+            </form>
+        </section>
+
+        <aside class="property-aside" aria-label="Property registration guidance">
+            <div class="property-pakistan-banner">
+                <div class="banner-label">Pakistan Land Records</div>
+                <h3>Keep your records clear</h3>
+                <p>Accurate property details and readable supporting documents help reviewers assess your submission.</p>
+            </div>
+
+            <div class="property-help-card">
+                <div class="property-help-icon">
+                    <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+                </div>
+                <h3>Before you submit</h3>
+                <ul>
+                    <li>Double-check the property address and area.</li>
+                    <li>Enter the survey, plot or khasra reference if available.</li>
+                    <li>Make sure your uploaded document is readable.</li>
+                    <li>Keep your original documents safely stored.</li>
+                </ul>
+            </div>
+
+            <div class="property-help-card">
+                <div class="property-help-icon">
+                    <i class="fas fa-shield-alt" aria-hidden="true"></i>
+                </div>
+                <h3>Verification reminder</h3>
+                <p>
+                    Your details may need further review. This submission is not an
+                    official land-title certificate or proof of government verification.
+                </p>
+                <a href="{% url 'my-land' %}" class="property-help-link">
+                    View my properties <i class="fas fa-arrow-right ml-1" aria-hidden="true"></i>
+                </a>
+            </div>
+        </aside>
+    </div>
+</main>
+{% endblock %}
