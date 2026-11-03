@@ -44,3 +44,8 @@ dist/
 .env.backup*
 .env.before-*
 data/administrative/
+
+# local backups
+*.backup*
+*.before-*
+db.sqlite3.backup*

@@ -23,35 +23,18 @@ DEMO_RATES = [
 
 
 class Command(BaseCommand):
-    help = "Load demo valuation rates and tax config (placeholders, not official)."
+    help = "Load demo valuation rates and tax config (placeholders, not officiapython manage.py seed_tax_demoement/commands/seed_tax_demo.py && echo "OK"ue},
+OK
+Demo data ready: 10 new valuation rates.
+(venv38) anees@anees-ThinkPad-T460s:~/BlockChainApp-original/BlockChainApp-working$ python manage.py shell << 'PYEOF'
+from decimal import Decimal
+from app import tax
 
-    def handle(self, *args, **options):
-        today = date.today()
-        created = 0
+cfg = tax.get_active_tax_config()
+fbr_value, rate = tax.lookup_fbr_value("Saddar", 5, "residential")
+print("Config:", cfg)
+print("FBR value (5 marla Saddar):", fbr_value)
 
-        for area, ptype, rate in DEMO_RATES:
-            _, was_created = ValuationRate.objects.get_or_create(
-                city="Rawalpindi",
-                area_name=area,
-                property_type=ptype,
-                effective_from=date(today.year, 1, 1),
-                defaults={"rate_per_marla": Decimal(rate), "is_active": True},
-            )
-            created += int(was_created)
-
-        TaxRateConfig.objects.get_or_create(
-            name="Demo rates",
-            effective_from=date(today.year, 1, 1),
-            defaults={
-                "stamp_duty_pct": Decimal("1.00"),
-                "cvt_pct": Decimal("2.00"),
-                "seller_advance_tax_pct": Decimal("3.00"),
-                "buyer_advance_tax_pct": Decimal("2.00"),
-                "registration_fee_pct": Decimal("1.00"),
-                "is_active": True,
-            },
-        )
-
-        self.stdout.write(self.style.SUCCESS(
-            f"Demo data ready: {created} new valuation rates."
-        ))
+result = tax.calculate_property_tax(Decimal("20000000"), fbr_value, cfg)
+for k, v in result.items():
+    print(f"{k:22} {v}")
