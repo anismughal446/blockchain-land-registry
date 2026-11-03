@@ -76,3 +76,91 @@ def generate_psid():
         psid = "PSID" + "".join(str(random.randint(0, 9)) for _ in range(13))
         if not models.TaxAssessment.objects.filter(psid=psid).exists():
             return psid
+
+
+def guess_area_name(address):
+    """Fallback: find a known valuation area name inside the land address."""
+    address = (address or "").lower()
+    names = (
+        models.ValuationRate.objects
+        .filter(is_active=True)
+        .values_list("area_name", flat=True)
+        .distinct()
+    )
+    for name in sorted(names, key=len, reverse=True):
+        if name.lower() in address:
+            return name
+    return ""
+
+
+def assess_request(land_request):
+    """Create (or return) the TaxAssessment for a purchase request.
+
+    Land.area is treated as marla. If no valuation rate matches, FBR value
+    is 0 and tax is charged on the declared amount only.
+    """
+    existing = models.TaxAssessment.objects.filter(request=land_request).first()
+    if existing:
+        return existing
+
+    config = get_active_tax_config()
+    if config is None:
+        return None
+
+    land = land_request.land
+    area_name = land.area_name or guess_area_name(land.address)
+    fbr_value = Decimal("0.00")
+    if area_name:
+        fbr_value, _ = lookup_fbr_value(area_name, land.area, land.property_type)
+
+    result = calculate_property_tax(land_request.amount, fbr_value, config)
+    return models.TaxAssessment.objects.create(
+        request=land_request,
+        land=land,
+        psid=generate_psid(),
+        **result,
+    )
+
+
+def guess_area_name(address):
+    """Fallback: find a known valuation area name inside the land address."""
+    address = (address or "").lower()
+    names = (
+        models.ValuationRate.objects
+        .filter(is_active=True)
+        .values_list("area_name", flat=True)
+        .distinct()
+    )
+    for name in sorted(names, key=len, reverse=True):
+        if name.lower() in address:
+            return name
+    return ""
+
+
+def assess_request(land_request):
+    """Create (or return) the TaxAssessment for a purchase request.
+
+    Land.area is treated as marla. If no valuation rate matches, FBR value
+    is 0 and tax is charged on the declared amount only.
+    """
+    existing = models.TaxAssessment.objects.filter(request=land_request).first()
+    if existing:
+        return existing
+
+    config = get_active_tax_config()
+    if config is None:
+        return None
+
+    land = land_request.land
+    area_name = land.area_name or guess_area_name(land.address)
+    fbr_value = Decimal("0.00")
+    if area_name:
+        fbr_value, _ = lookup_fbr_value(area_name, land.area, land.property_type)
+
+    result = calculate_property_tax(land_request.amount, fbr_value, config)
+    return models.TaxAssessment.objects.create(
+        request=land_request,
+        land=land,
+        psid=generate_psid(),
+        **result,
+    )

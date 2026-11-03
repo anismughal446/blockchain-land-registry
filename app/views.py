@@ -2524,11 +2524,14 @@ class UserLandGallery(LoginRequiredMixin, ListView):
                 # CREATE REQUEST
                 # =================================================
 
-                models.Request.objects.create(
+                new_request = models.Request.objects.create(
                     sender=self.request.user,
                     land=get_land,
                     amount=amount_value
                 )
+
+                from app.tax import assess_request
+                assess_request(new_request)
 
         except IntegrityError:
             # Database-level unique constraint protects against

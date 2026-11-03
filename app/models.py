@@ -53,6 +53,12 @@ class Land(BaseModel):
     for_sell = models.BooleanField(default=True)
     document = models.FileField(upload_to="land")
     contract_id = models.CharField(max_length=255,blank=True,null=True)
+    area_name = models.CharField(max_length=150, blank=True, default="")
+    property_type = models.CharField(
+        max_length=20,
+        choices=[("residential", "Residential"), ("commercial", "Commercial"), ("agricultural", "Agricultural")],
+        default="residential",
+    )
 
 class Request(BaseModel):
     class Meta:
