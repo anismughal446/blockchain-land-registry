@@ -3,6 +3,8 @@ from django.db import models
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
+from decimal import Decimal
+from django.core.validators import MinValueValidator
 
 
 # Create your models here.
@@ -1584,3 +1586,76 @@ class IdentityVerification(BaseModel):
             f"{self.user.username} - {self.role} - "
             f"transfer request {self.transfer_request_id}"
         )
+
+
+# ============================================================
+# FBR TAX MODULE (MOCK)
+# ============================================================
+
+class ValuationRate(BaseModel):
+    """FBR / DC valuation table: rate per marla for an area."""
+    PROPERTY_TYPES = [
+        ("residential", "Residential"),
+        ("commercial", "Commercial"),
+        ("agricultural", "Agricultural"),
+    ]
+
+    city = models.CharField(max_length=100, default="Rawalpindi")
+    area_name = models.CharField(max_length=150)
+    property_type = models.CharField(
+        max_length=20, choices=PROPERTY_TYPES, default="residential"
+    )
+    rate_per_marla = models.DecimalField(
+        max_digits=14, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+    effective_from = models.DateField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("city", "area_name", "-effective_from")
+
+    def __str__(self):
+        return f"{self.area_name} ({self.property_type}): {self.rate_per_marla}/marla"
+
+
+class TaxRateConfig(BaseModel):
+    """Editable tax percentages. Latest active effective_from is used."""
+    name = models.CharField(max_length=100, default="Demo rates")
+    stamp_duty_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("1.00"))
+    cvt_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("2.00"))
+    seller_advance_tax_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("3.00"))
+    buyer_advance_tax_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("2.00"))
+    registration_fee_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("1.00"))
+    effective_from = models.DateField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("-effective_from",)
+
+    def __str__(self):
+        return f"{self.name} (from {self.effective_from})"
+
+
+class TaxAssessment(BaseModel):
+    request = models.OneToOneField(
+        "Request", on_delete=models.CASCADE, related_name="tax_assessment"
+    )
+    land = models.ForeignKey(Land, on_delete=models.CASCADE, related_name="tax_assessments")
+    declared_value = models.DecimalField(max_digits=16, decimal_places=2)
+    fbr_value = models.DecimalField(max_digits=16, decimal_places=2)
+    assessed_value = models.DecimalField(max_digits=16, decimal_places=2)
+    stamp_duty = models.DecimalField(max_digits=14, decimal_places=2)
+    cvt = models.DecimalField(max_digits=14, decimal_places=2)
+    seller_advance_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    buyer_advance_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    registration_fee = models.DecimalField(max_digits=14, decimal_places=2)
+    total_seller_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    total_buyer_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    undervalued = models.BooleanField(default=False)
+    psid = models.CharField(max_length=20, unique=True)
+    paid = models.BooleanField(default=False)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Tax {self.psid} for request {self.request_id}"

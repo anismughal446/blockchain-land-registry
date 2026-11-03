@@ -344,3 +344,27 @@ class OfficialLandRecordAuditLogAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+
+
+# ---- FBR tax module (mock) ----
+from app.models import ValuationRate, TaxRateConfig, TaxAssessment
+
+
+@admin.register(ValuationRate)
+class ValuationRateAdmin(admin.ModelAdmin):
+    list_display = ("city", "area_name", "property_type", "rate_per_marla", "effective_from", "is_active")
+    list_filter = ("city", "property_type", "is_active")
+    search_fields = ("area_name",)
+
+
+@admin.register(TaxRateConfig)
+class TaxRateConfigAdmin(admin.ModelAdmin):
+    list_display = ("name", "stamp_duty_pct", "cvt_pct", "seller_advance_tax_pct",
+                    "buyer_advance_tax_pct", "effective_from", "is_active")
+
+
+@admin.register(TaxAssessment)
+class TaxAssessmentAdmin(admin.ModelAdmin):
+    list_display = ("psid", "request", "assessed_value", "total_seller_tax",
+                    "total_buyer_tax", "undervalued", "paid")
+    list_filter = ("undervalued", "paid")
