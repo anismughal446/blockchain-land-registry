@@ -1665,3 +1665,32 @@ class TaxAssessment(BaseModel):
 
     def __str__(self):
         return f"Tax {self.psid} for request {self.request_id}"
+
+
+class Mortgage(BaseModel):
+    STATUS = [("active", "Active"), ("released", "Released")]
+
+    land = models.ForeignKey(Land, on_delete=models.CASCADE, related_name="mortgages")
+    bank_name = models.CharField(max_length=100)
+    loan_amount = models.DecimalField(max_digits=16, decimal_places=2)
+    status = models.CharField(max_length=10, choices=STATUS, default="active")
+    created_by = models.ForeignKey(
+        "User", on_delete=models.SET_NULL, null=True, related_name="mortgages_created")
+    released_by = models.ForeignKey(
+        "User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="mortgages_released")
+    released_at = models.DateTimeField(null=True, blank=True)
+    noc_number = models.CharField(max_length=40, blank=True, default="")
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["land"],
+                condition=models.Q(status="active"),
+                name="one_active_mortgage_per_land",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.bank_name} on land {self.land_id} ({self.status})"

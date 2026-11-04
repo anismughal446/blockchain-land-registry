@@ -896,6 +896,18 @@ def prepare_land_transfer(request):
                 status=403,
             )
 
+        from app.mortgage import active_mortgage
+        _m = active_mortgage(land)
+        if _m:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Property is mortgaged to " + _m.bank_name +
+                             ". The bank must issue an NOC first.",
+                },
+                status=403,
+            )
+
         from app.tax import unpaid_psid
         _psid = unpaid_psid(land_request)
         if _psid:
