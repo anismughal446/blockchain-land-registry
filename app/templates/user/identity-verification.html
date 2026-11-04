@@ -358,6 +358,17 @@
                   <td class="identity-consent-cell">
                     {% if item.verification and item.verification.consent_recorded_at %}
                       <span class="identity-consent-recorded">Consent recorded</span>
+                      {% if item.verification.biometric_status != "verified" %}
+                        <form method="post" action="{% url 'nadra-mock-verify' %}" class="mt-2">
+                          {% csrf_token %}
+                          <input type="hidden" name="verification_id" value="{{ item.verification.id }}">
+                          <button class="btn btn-success btn-sm" type="submit">
+                            <i class="fas fa-fingerprint"></i> Simulate NADRA check (demo)
+                          </button>
+                        </form>
+                      {% else %}
+                        <div class="small text-success mt-1"><i class="fas fa-check-circle"></i> NADRA verified</div>
+                      {% endif %}
                     {% else %}
                       <form method="post" class="identity-consent-form">
                         {% csrf_token %}
