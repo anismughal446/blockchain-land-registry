@@ -83,6 +83,10 @@ input:focus { border-color: #13815c !important;
 .portal-choice.is-selected { border: 2px solid #13815c !important; background: #eaf6f0 !important; color: #0b4d38 !important; }
 .portal-choice:focus-visible { outline-color: #7fcdb0 !important; }
 body.bg-gradient-primary { background: linear-gradient(135deg, #0b2e26 0%, #13815c 60%, #3fa47f 100%) !important; }
+.login-brand-panel { background: linear-gradient(160deg, #0b2e26 0%, #13815c 100%); align-items: center; justify-content: center; text-align: center; color: #fff; padding: 2rem; min-height: 520px; }
+.login-brand-panel i { font-size: 4rem; margin-bottom: 1rem; color: #bfe8d6; }
+.login-brand-panel h2 { font-weight: 800; color: #fff; }
+.login-brand-panel p { color: #d3efe3; margin: 0; }
 </style>
 </head>
 
@@ -99,7 +103,7 @@ body.bg-gradient-primary { background: linear-gradient(135deg, #0b2e26 0%, #1381
                     <div class="card-body p-0">
                         <!-- Nested Row within Card Body -->
                         <div class="row">
-                            <div class="col-lg-6 d-none d-lg-block" style="background: url('{% static 'dash/img/banner.png' %}');background-position: center;background-size: cover;"></div>
+                            <div class="col-lg-6 d-none d-lg-flex login-brand-panel"><div><i class="fas fa-landmark"></i><h2>Pakistan Land Records</h2><p>Secure and transparent land registry</p></div></div>
                             <div class="col-lg-6">
                                 <div class="p-5">
                                     <div class="text-center">
