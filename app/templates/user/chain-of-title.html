@@ -12,6 +12,7 @@
     </div></div></div>
     <div class="col-md-3 mb-2"><div class="card shadow h-100"><div class="card-body">
       <small class="text-muted">Legal status</small><br>
+      {% if mortgage %}<span class="badge badge-danger">Mortgaged: {{ mortgage.bank_name }}</span><br>{% endif %}
       {% if restriction %}<span class="badge badge-danger">Transfer restricted (court/freeze)</span>
       {% else %}<span class="badge badge-success">Clear</span>{% endif %}
     </div></div></div>

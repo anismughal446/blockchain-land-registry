@@ -47,6 +47,9 @@ def land_chain_of_title(request, pk):
     except Exception:
         restriction = None
 
+    from app.mortgage import active_mortgage
+    mortgage = active_mortgage(land)
+
     fards = models.Fard.objects.filter(land=land)
     tax = (
         models.TaxAssessment.objects
@@ -58,6 +61,7 @@ def land_chain_of_title(request, pk):
         "timeline": timeline,
         "owner_count": len(timeline),
         "restriction": restriction,
+        "mortgage": mortgage,
         "fard_count": fards.count(),
         "tax": tax,
     })
