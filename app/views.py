@@ -106,6 +106,11 @@ class CustomLoginView(LoginView):
     def get_success_url(self):
         from app.portal_views import authorized_portal_for_user
 
+        user = self.request.user
+        if (not user.is_superuser
+                and user.groups.filter(name="Bank Officer").exists()):
+            return "/bank/mortgages/"
+
         requested = self.request.POST.get("portal", "")
         portal = authorized_portal_for_user(self.request.user, requested=requested)
 
