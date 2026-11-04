@@ -1,6 +1,7 @@
 from app.portal_views import RolePortalView, PortalAccessDeniedView
 from app.tax_views import UserTaxAssessments, pay_tax_assessment
 from app.title_views import land_chain_of_title
+from app.inheritance_views import inheritance_calculator
 from app.nadra_mock import nadra_mock_verify
 from app.bank_views import bank_mortgages
 from app.analytics_views import tax_analytics
@@ -136,6 +137,7 @@ urlpatterns = [
     path('user/tax-assessment/<int:pk>/pay/', pay_tax_assessment, name='pay-tax-assessment'),
     path('bank/mortgages/', bank_mortgages, name='bank-mortgages'),
     path('user/nadra-mock-verify/', nadra_mock_verify, name='nadra-mock-verify'),
+    path('user/inheritance/', inheritance_calculator, name='inheritance'),
     path('a/', ind),
     
     path(
