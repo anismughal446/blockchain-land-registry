@@ -901,6 +901,18 @@ def prepare_land_transfer(request):
                 status=403,
             )
 
+        from app.nadra_mock import identity_missing
+        _who = identity_missing(land_request)
+        if _who:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "NADRA verification pending for the " + _who +
+                             ". Complete it under Identity Verification.",
+                },
+                status=403,
+            )
+
         from app.mortgage import active_mortgage
         _m = active_mortgage(land)
         if _m:
