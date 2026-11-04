@@ -8,7 +8,7 @@ from django.shortcuts import render
 from app import models
 
 ROLES = (
-    "Government Officer", "Land Registrar", "Fard Officer",
+    "Government Officer", "Land Registrar",
     "Auditor", "Tehsildar", "FBR Officer",
 )
 

@@ -40,3 +40,14 @@
     border-color: #13815c;
     box-shadow: 0 0 0 3px rgba(19, 129, 92, .12);
 }
+
+/* Shared alignment: buttons and action groups */
+.btn { display: inline-flex; align-items: center; justify-content: center;
+       gap: .4rem; min-height: 38px; line-height: 1.2; }
+.btn-sm { min-height: 32px; }
+td form, .card-body form.d-inline { display: inline-block; margin: 0 .35rem .35rem 0; }
+td .btn, .card-body .btn { margin-bottom: .25rem; }
+.btn-success { background: #13815c; border-color: #13815c; }
+.btn-success:hover { background: #0e6347; border-color: #0e6347; }
+.btn-info { background: #2a7f9e; border-color: #2a7f9e; color: #fff; }
+.btn-danger { background: #c0392b; border-color: #c0392b; }
