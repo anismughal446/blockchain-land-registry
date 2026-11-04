@@ -122,3 +122,11 @@ def assess_request(land_request):
         psid=generate_psid(),
         **result,
     )
+
+
+def unpaid_psid(land_request):
+    """Return the PSID if the request's tax is unpaid, else None."""
+    a = assess_request(land_request)
+    if a is None or a.paid:
+        return None
+    return a.psid

@@ -896,6 +896,18 @@ def prepare_land_transfer(request):
                 status=403,
             )
 
+        from app.tax import unpaid_psid
+        _psid = unpaid_psid(land_request)
+        if _psid:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Tax PSID " + _psid + " is unpaid. "
+                             "Pay it under Tax & Fees before the transfer.",
+                    "psid": _psid,
+                },
+                status=402,
+            )
 
         seller_wallet = land.user.wallet
         buyer_wallet = land_request.sender.wallet
