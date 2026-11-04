@@ -1,5 +1,5 @@
 from app.portal_views import RolePortalView, PortalAccessDeniedView
-from app.tax_views import UserTaxAssessments
+from app.tax_views import UserTaxAssessments, pay_tax_assessment
 from app.title_views import land_chain_of_title
 from app.analytics_views import tax_analytics
 from .views import (
@@ -131,6 +131,7 @@ urlpatterns = [
     path('user/tax-assessments/', UserTaxAssessments.as_view(), name='tax-assessments'),
     path('land/<int:pk>/title/', land_chain_of_title, name='land-chain-of-title'),
     path('government/tax-analytics/', tax_analytics, name='tax-analytics'),
+    path('user/tax-assessment/<int:pk>/pay/', pay_tax_assessment, name='pay-tax-assessment'),
     path('a/', ind),
     
     path(

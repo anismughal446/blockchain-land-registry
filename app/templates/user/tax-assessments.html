@@ -22,7 +22,19 @@
       </div>
     </div>
     <div class="card-body">
-      <p class="mb-3">PSID: <code>{{ a.psid }}</code></p>
+      <div class="mb-3 d-flex flex-wrap align-items-center">
+        <span class="mr-3">PSID: <code>{{ a.psid }}</code></span>
+        {% if a.paid %}
+          <small class="text-success"><i class="fas fa-check-circle"></i> Paid {{ a.paid_at|date:"Y-m-d H:i" }}</small>
+        {% else %}
+          <form method="post" action="{% url 'pay-tax-assessment' a.id %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="fas fa-credit-card"></i> Pay via 1Link (demo)
+            </button>
+          </form>
+        {% endif %}
+      </div>
       <div class="row">
         <div class="col-md-4 mb-3">
           <h6 class="font-weight-bold text-primary">Valuation</h6>
