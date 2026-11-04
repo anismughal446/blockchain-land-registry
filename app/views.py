@@ -113,6 +113,9 @@ class CustomLoginView(LoginView):
         if (not user.is_superuser
                 and user.groups.filter(name="FBR Officer").exists()):
             return "/government/tax-analytics/"
+        if (not user.is_superuser
+                and user.groups.filter(name="Judge").exists()):
+            return "/government/court-cases/"
 
         requested = self.request.POST.get("portal", "")
         portal = authorized_portal_for_user(self.request.user, requested=requested)
@@ -4180,6 +4183,7 @@ COURT_VIEW_ROLES = (
     "Government Officer",
     "Land Registrar",
     "Auditor",
+    "Judge",
 )
 
 COURT_VERIFY_ROLES = (

@@ -21,6 +21,7 @@ GOVERNMENT_ROLES = (
     "Land Registrar",
     "Fard Officer",
     "Auditor",
+    "Judge",
 )
 
 

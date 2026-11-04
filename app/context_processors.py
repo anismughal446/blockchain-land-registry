@@ -46,6 +46,7 @@ def government_roles(request):
         "is_auditor": is_admin or "Auditor" in role_names,
         "is_bank_officer": is_admin or "Bank Officer" in role_names,
         "is_fbr_officer": is_admin or "FBR Officer" in role_names,
+        "is_judge": is_admin or "Judge" in role_names,
         "government_role": government_role,
         "government_role_label": government_role,
     }

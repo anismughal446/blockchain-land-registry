@@ -204,6 +204,14 @@
                 </a>
             </li>
             {% endif %}
+            {% if is_judge %}
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'government-court-cases' %}">
+                    <i class="fas fa-gavel"></i>
+                    <span>Court Cases (Judge)</span>
+                </a>
+            </li>
+            {% endif %}
 
             {% if is_government_user %}
             <hr class="sidebar-divider">
