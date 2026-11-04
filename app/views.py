@@ -1052,6 +1052,14 @@ def verify_land_transfer(request):
 
         land = land_request.land
 
+        _ta = models.TaxAssessment.objects.filter(request=land_request).first()
+        if _ta is not None and not _ta.paid:
+            logger.error(
+                "Transfer verified on chain with UNPAID tax PSID=%s "
+                "request_id=%s tx_hash=%s; manual reconciliation needed",
+                _ta.psid, land_request.id, tx_hash,
+            )
+
         restriction = _active_transfer_restriction_for_land(land)
         if restriction:
             logger.error(
