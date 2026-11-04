@@ -79,6 +79,10 @@ button[type="submit"]:hover, .btn-primary:hover, .btn-user:hover {
     background: #0e6347 !important; }
 input:focus { border-color: #13815c !important;
     box-shadow: 0 0 0 .2rem rgba(19,129,92,.15) !important; }
+.portal-choice:hover { border-color: #13815c !important; }
+.portal-choice.is-selected { border: 2px solid #13815c !important; background: #eaf6f0 !important; color: #0b4d38 !important; }
+.portal-choice:focus-visible { outline-color: #7fcdb0 !important; }
+body.bg-gradient-primary { background: linear-gradient(135deg, #0b2e26 0%, #13815c 60%, #3fa47f 100%) !important; }
 </style>
 </head>
 
@@ -147,6 +151,21 @@ input:focus { border-color: #13815c !important;
         data-portal="auditor" aria-pressed="false">
       <span class="portal-icon"><i class="fas fa-search"></i></span>
       <span class="portal-name">Auditor</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="bank" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-university"></i></span>
+      <span class="portal-name">Bank Officer</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="fbr" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-chart-bar"></i></span>
+      <span class="portal-name">FBR Officer</span>
+    </button>
+    <button type="button" class="portal-choice"
+        data-portal="judge" aria-pressed="false">
+      <span class="portal-icon"><i class="fas fa-gavel"></i></span>
+      <span class="portal-name">Judge</span>
     </button>
     <button type="button" class="portal-choice"
         data-portal="admin" aria-pressed="false">
