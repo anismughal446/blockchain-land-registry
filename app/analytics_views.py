@@ -9,7 +9,7 @@ from app import models
 
 ROLES = (
     "Government Officer", "Land Registrar", "Fard Officer",
-    "Auditor", "Tehsildar",
+    "Auditor", "Tehsildar", "FBR Officer",
 )
 
 

@@ -110,6 +110,9 @@ class CustomLoginView(LoginView):
         if (not user.is_superuser
                 and user.groups.filter(name="Bank Officer").exists()):
             return "/bank/mortgages/"
+        if (not user.is_superuser
+                and user.groups.filter(name="FBR Officer").exists()):
+            return "/government/tax-analytics/"
 
         requested = self.request.POST.get("portal", "")
         portal = authorized_portal_for_user(self.request.user, requested=requested)
