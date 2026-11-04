@@ -19,6 +19,9 @@ PORTALS = {
             ("Request Fard", "/user/request-fard/"),
             ("Sent Requests", "/user/sent-request/"),
             ("Received Requests", "/user/received-request/"),
+            ("Tax & Fees", "/user/tax-assessments/"),
+            ("Identity Verification", "/user/identity-verification/"),
+            ("Inheritance Calculator", "/user/inheritance/"),
         ],
     },
     "patwari": {
@@ -101,6 +104,8 @@ PORTALS = {
         "description": "System administration entry point. Only a Django superuser can access this portal.",
         "links": [
             ("Django Administration", "/admin/"),
+            ("Tax Analytics", "/government/tax-analytics/"),
+            ("Bank Mortgages", "/bank/mortgages/"),
             ("Government Workflows", "/government/workflows/"),
             ("Government Land Records", "/government/land-records/"),
             ("Government Land Parcels", "/government/land-parcels/"),
