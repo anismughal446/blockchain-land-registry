@@ -1,6 +1,7 @@
 from app.portal_views import RolePortalView, PortalAccessDeniedView
 from app.tax_views import UserTaxAssessments
 from app.title_views import land_chain_of_title
+from app.analytics_views import tax_analytics
 from .views import (
     prepare_land_upload,
     verify_land_upload,
@@ -129,6 +130,7 @@ urlpatterns = [
     path('land-transfer-history/', LandTransferHistory.as_view(), name='transfer-history'),
     path('user/tax-assessments/', UserTaxAssessments.as_view(), name='tax-assessments'),
     path('land/<int:pk>/title/', land_chain_of_title, name='land-chain-of-title'),
+    path('government/tax-analytics/', tax_analytics, name='tax-analytics'),
     path('a/', ind),
     
     path(
