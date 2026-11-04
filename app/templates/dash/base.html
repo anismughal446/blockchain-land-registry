@@ -188,6 +188,15 @@
             {% endif %}
 
 
+            {% if is_bank_officer %}
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'bank-mortgages' %}">
+                    <i class="fas fa-university"></i>
+                    <span>Bank Mortgages</span>
+                </a>
+            </li>
+            {% endif %}
+
             {% if is_government_user %}
             <hr class="sidebar-divider">
 
@@ -205,14 +214,6 @@
                     <span>Tax Analytics</span>
                 </a>
             </li>
-            {% if is_bank_officer %}
-            <li class="nav-item">
-                <a class="nav-link" href="{% url 'bank-mortgages' %}">
-                    <i class="fas fa-university"></i>
-                    <span>Bank Mortgages</span>
-                </a>
-            </li>
-            {% endif %}
 
             <!-- COURT CASES AND ORDERS -->
             <li class="nav-item">
