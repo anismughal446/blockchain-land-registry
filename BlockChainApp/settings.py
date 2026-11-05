@@ -228,3 +228,5 @@ LOGGING = {
         },
     },
 }
+
+NADRA_ENFORCE = True

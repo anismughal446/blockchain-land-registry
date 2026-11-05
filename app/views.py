@@ -2832,6 +2832,14 @@ def verify_payment_transaction(request):
         # No payment is marked as complete here.
         # -------------------------------------------------
         if not tx_hash:
+            from app.nadra_mock import identity_missing
+            _who = identity_missing(land_request)
+            if _who:
+                return JsonResponse(
+                    {"success": False,
+                     "error": "NADRA verification pending for the " + _who +
+                                ". Complete it before payment."},
+                    status=403)
 
             web3 = Web3(
                 Web3.HTTPProvider(settings.GANACHE_URL)
@@ -2881,10 +2889,10 @@ def verify_payment_transaction(request):
                 status=500
             )
 
-        transaction = web3.eth.get_transaction(tx_hash)
+        tx = web3.eth.get_transaction(tx_hash)
 
         # Verify buyer
-        if transaction["from"].lower() != buyer_wallet.lower():
+        if tx["from"].lower() != buyer_wallet.lower():
             return JsonResponse(
                 {
                     "success": False,
@@ -2894,7 +2902,7 @@ def verify_payment_transaction(request):
             )
 
         # Verify seller
-        if transaction["to"].lower() != seller_wallet.lower():
+        if tx["to"].lower() != seller_wallet.lower():
             return JsonResponse(
                 {
                     "success": False,
@@ -2910,7 +2918,7 @@ def verify_payment_transaction(request):
             "ether"
         )
 
-        if transaction["value"] != expected_amount_wei:
+        if tx["value"] != expected_amount_wei:
             return JsonResponse(
                 {
                     "success": False,
