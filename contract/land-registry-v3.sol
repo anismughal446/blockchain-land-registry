@@ -1,3 +1,33 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+contract LandRegistryV3 {
+    struct propertydetails {
+        uint256 _prodID;
+        address CurrentOwner;
+        string _PropertyAddr;
+        address[] PrevOwner;
+    }
+
+    mapping(uint256 => propertydetails) public details;
+    mapping(uint256 => bool) public frozen;
+    address public inspector;
+
+    event PropertyRegistered(uint256 indexed prodID, address indexed owner);
+    event PropertyTransferred(uint256 indexed prodID, address indexed from, address indexed to);
+    event PropertyFrozen(uint256 indexed prodID, string reason);
+    event PropertyUnfrozen(uint256 indexed prodID);
+    event InspectorChanged(address indexed oldInspector, address indexed newInspector);
+
+    modifier onlyInspector() {
+        require(msg.sender == inspector, "ONLY INSPECTOR");
+        _;
+    }
+
+    constructor(address _inspector) {
+        require(_inspector != address(0), "INVALID INSPECTOR");
+        inspector = _inspector;
+    }
 
     function setInspector(address _new) public onlyInspector {
         require(_new != address(0), "INVALID INSPECTOR");

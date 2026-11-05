@@ -1708,3 +1708,13 @@ class FbrClearance(BaseModel):
 
     def __str__(self):
         return f"FBR {self.status} for land {self.land_id}"
+
+
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+
+@receiver(post_save, sender=LandTransferHistory)
+def reset_fbr_clearance_after_transfer(sender, instance, created, **kwargs):
+    if created:
+        FbrClearance.objects.filter(land_id=instance.land_id).delete()
