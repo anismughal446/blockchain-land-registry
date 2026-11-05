@@ -82,3 +82,14 @@ a:hover, .nav-link:hover { color: #0e6347; }
 .dropdown-item:hover, .table-hover tbody tr:hover { background: #eaf6f0 !important; }
 .form-control:focus { border-color: #13815c; box-shadow: 0 0 0 .2rem rgba(19,129,92,.15); }
 .page-link:hover { color: #0e6347; background: #eaf6f0; }
+
+/* Citizen dashboard hero: green like the rest */
+.citizen-hero {
+    background: linear-gradient(120deg, #0b2e26 0%, #13815c 100%) !important;
+}
+.citizen-hero h1, .citizen-hero h2, .citizen-hero p { color: #fff !important; }
+.citizen-hero .hero-tag { background: rgba(255,255,255,.14) !important; color: #fff !important; }
+
+/* citizen-hero: green */
+.citizen-hero { background: linear-gradient(120deg, #0b2e26 0%, #13815c 100%) !important; }
+.citizen-hero h1, .citizen-hero h2, .citizen-hero p { color: #fff !important; }
