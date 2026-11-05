@@ -71,3 +71,14 @@ td .btn, .card-body .btn { margin-bottom: .25rem; }
     background: #0e6347;
     border-color: #0e6347;
 }
+
+/* Hover colours: no blue anywhere */
+a:hover, .nav-link:hover { color: #0e6347; }
+.btn-primary:hover, .btn-primary:active, .btn-primary:focus,
+.btn-info:hover, .btn-success:hover, .btn-outline-primary:hover,
+.btn-outline-primary:active {
+  background: #0e6347 !important; border-color: #0e6347 !important; color: #fff !important; }
+.btn-outline-secondary:hover { background: #3d5a50; border-color: #3d5a50; color: #fff; }
+.dropdown-item:hover, .table-hover tbody tr:hover { background: #eaf6f0 !important; }
+.form-control:focus { border-color: #13815c; box-shadow: 0 0 0 .2rem rgba(19,129,92,.15); }
+.page-link:hover { color: #0e6347; background: #eaf6f0; }

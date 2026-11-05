@@ -1862,6 +1862,12 @@ class UserMyLand(LoginRequiredMixin, ListView):
                     verfy=True
                 )
 
+                if status == "1":
+                    from app.sale_gate import sale_blockers
+                    _b = sale_blockers(land)
+                    if _b:
+                        messages.error(request, "Cannot list for sale: " + "; ".join(_b))
+                        return redirect(reverse('my-land'))
                 land.for_sell = (status == "1")
 
                 land.save(
