@@ -93,3 +93,8 @@ a:hover, .nav-link:hover { color: #0e6347; }
 /* citizen-hero: green */
 .citizen-hero { background: linear-gradient(120deg, #0b2e26 0%, #13815c 100%) !important; }
 .citizen-hero h1, .citizen-hero h2, .citizen-hero p { color: #fff !important; }
+
+/* Marketplace and page headers: green */
+.market-hero, .market-page .market-hero {
+    background: linear-gradient(120deg, #13815c, #092b25) !important; color: #fff !important; }
+.market-hero h1, .market-hero p { color: #fff !important; }
