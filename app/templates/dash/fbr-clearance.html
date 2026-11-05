@@ -1,0 +1,30 @@
+{% extends 'dash/base.html' %}
+{% block content %}
+<div class="container-fluid">
+  <h1 class="h3 mb-1">FBR Property Clearance</h1>
+  <p class="text-muted mb-4">A property can be listed for sale only after FBR marks it Clear.</p>
+  {% for m in messages %}<div class="alert alert-info">{{ m }}</div>{% endfor %}
+  <div class="card"><div class="card-body"><div class="table-responsive">
+  <table class="table table-sm"><thead><tr>
+    <th>Property</th><th>Owner</th><th>Status</th><th>Action</th></tr></thead><tbody>
+  {% for l in lands %}
+    <tr>
+      <td>{{ l.address }}<br><small class="text-muted">{{ l.survey_no }}</small></td>
+      <td>{{ l.user.username }}</td>
+      <td>{% if l.fbr_clearance.status == "clear" %}<span class="badge badge-success">Clear</span>
+          {% elif l.fbr_clearance %}<span class="badge badge-danger">Dues {{ l.fbr_clearance.dues_amount|floatformat:"0g" }}</span>
+          {% else %}<span class="badge badge-warning">Pending</span>{% endif %}</td>
+      <td>
+        <form method="post" class="form-inline">{% csrf_token %}
+          <input type="hidden" name="land_id" value="{{ l.id }}">
+          <input name="dues" type="number" min="1" class="form-control form-control-sm mr-2" placeholder="Dues (PKR)">
+          <input name="remarks" class="form-control form-control-sm mr-2" placeholder="Remarks">
+          <button name="action" value="clear" class="btn btn-success btn-sm mr-2">Clear</button>
+          <button name="action" value="flag" class="btn btn-danger btn-sm">Flag dues</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="4" class="text-muted">No verified properties.</td></tr>{% endfor %}
+  </tbody></table></div></div></div>
+</div>
+{% endblock %}
