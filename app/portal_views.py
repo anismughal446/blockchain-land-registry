@@ -111,6 +111,13 @@ PORTALS = {
             ("Government Land Parcels", "/government/land-parcels/"),
             ("Government Court Cases", "/government/court-cases/"),
             ("Fard Requests", "/government/fard-requests/"),
+            ("Fard Verify", "/fard/verify/"),
+            ("Court Cases", "/government/court-cases/"),
+            ("FBR Clearance", "/fbr/clearance/"),
+            ("Verify Land", "/verify-land/"),
+            ("Verify Users", "/verify-user/"),
+            ("Land Transfer History", "/land-transfer-history/"),
+            ("All Workflows", "/government/workflows/"),
         ],
     },
 }

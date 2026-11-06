@@ -4741,6 +4741,13 @@ def verify_government_court_order(request, pk):
     except models.LandCourtOrder.DoesNotExist:
         return HttpResponse("Not found", status=404)
 
+    if locked_order.blocks_transfer and locked_order.court_case.land_id:
+        from app.chain_freeze import freeze_land
+        from app import models as _m
+        _land = _m.Land.objects.filter(pk=locked_order.court_case.land_id).first()
+        if _land:
+            freeze_land(_land, "court order " + locked_order.order_number)
+    court_chain_freeze = True  # marker
     messages.success(
         request,
         "Court order verification and audit record saved.",

@@ -45,6 +45,8 @@ def _create(request):
             models.Mortgage.objects.create(
                 land=land, bank_name=bank, loan_amount=amount,
                 created_by=request.user)
+        from app.chain_freeze import freeze_land
+        freeze_land(land, "bank mortgage")
         messages.success(request, f"Mortgage lock placed on {survey}.")
     except IntegrityError:
         messages.warning(request, "This land already has an active mortgage.")
@@ -62,4 +64,6 @@ def _release(request):
         m.released_at = timezone.now()
         m.noc_number = f"NOC-{m.pk}-{random.randint(100000, 999999)}"
         m.save()
+    from app.chain_freeze import unfreeze_land
+    unfreeze_land(m.land)
     messages.success(request, f"Released. {m.noc_number}")
