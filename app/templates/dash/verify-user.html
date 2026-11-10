@@ -16,6 +16,23 @@
                 <!-- Begin Page Content -->
                 <div class="container-fluid">
 
+                    {% if messages %}
+                    <div class="verify-user-messages mb-3" aria-live="polite">
+                        {% for message in messages %}
+                        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show"
+                             role="alert">
+                            {{ message }}
+                            <button type="button"
+                                    class="close"
+                                    data-dismiss="alert"
+                                    aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
                     <!-- DataTales Example -->
                     <div class="card shadow mb-4 verify-user-card">
                         <div class="card-header py-3 verify-user-card-header">
@@ -44,7 +61,18 @@
                                                 {% if i.is_active %}
                                                     <span class="badge bg-info verify-user-status verified" style="color:white">Verified</span>
                                                 {% else %}
-                                                    <a class="badge bg-danger verify-user-status unverified" href="{% url 'verify-user' %}?q={{i.id}}" style="color:white">Not Verified</a>
+                                                    <form method="post"
+                                                          action="{% url 'verify-user' %}"
+                                                          class="verify-user-action">
+                                                        {% csrf_token %}
+                                                        <input type="hidden"
+                                                               name="user_id"
+                                                               value="{{ i.pk }}">
+                                                        <button type="submit"
+                                                                class="badge bg-danger verify-user-status unverified">
+                                                            Verify Account
+                                                        </button>
+                                                    </form>
                                                 {% endif %}
                                             </td>
                                         </tr>
@@ -169,6 +197,21 @@
 
 .verify-user-status.unverified:hover {
     filter: brightness(.92);
+}
+
+.verify-user-action {
+    display: inline-block;
+    margin: 0;
+}
+
+.verify-user-action button {
+    border: 0;
+    cursor: pointer;
+}
+
+.verify-user-messages .alert {
+    border-radius: 10px;
+    margin-bottom: .75rem;
 }
 
 .verify-user-status:focus-visible {

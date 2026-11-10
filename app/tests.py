@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from app.models import (
@@ -61,10 +61,9 @@ class GovernmentWorkflowTests(TestCase):
         )
 
     def test_citizen_can_submit_own_land_for_review(self):
-        self.client.login(
-            username="workflow_citizen",
-            password="TestPass123!",
-            wallet="test-wallet-citizen",
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
         )
 
         response = self.client.post(
@@ -95,10 +94,9 @@ class GovernmentWorkflowTests(TestCase):
         )
 
     def test_citizen_cannot_submit_another_users_land(self):
-        self.client.login(
-            username="workflow_other",
-            password="TestPass123!",
-            wallet="test-wallet-other",
+        self.client.force_login(
+            self.other_citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
         )
 
         response = self.client.post(
@@ -115,10 +113,9 @@ class GovernmentWorkflowTests(TestCase):
         )
 
     def test_duplicate_submission_does_not_create_second_case(self):
-        self.client.login(
-            username="workflow_citizen",
-            password="TestPass123!",
-            wallet="test-wallet-citizen",
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
         )
 
         url = reverse("submit-government-workflow")
@@ -143,10 +140,9 @@ class GovernmentWorkflowTests(TestCase):
         )
 
     def test_invalid_land_id_does_not_create_workflow(self):
-        self.client.login(
-            username="workflow_citizen",
-            password="TestPass123!",
-            wallet="test-wallet-citizen",
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
         )
 
         response = self.client.post(
@@ -195,7 +191,10 @@ class GovernmentWorkflowTests(TestCase):
             ]
         )
 
-        self.client.force_login(self.citizen)
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
         response = self.client.get(reverse("my-land"))
 
         self.assertEqual(response.status_code, 200)
@@ -222,7 +221,10 @@ class GovernmentWorkflowTests(TestCase):
             ),
         )
 
-        self.client.force_login(self.citizen)
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
         response = self.client.get(reverse("my-land"))
 
         self.assertEqual(response.status_code, 200)
@@ -257,7 +259,10 @@ class GovernmentWorkflowTests(TestCase):
         old_event_count = workflow.events.count()
         old_application_no = workflow.application_no
 
-        self.client.force_login(self.citizen)
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
         response = self.client.post(
             reverse("submit-government-workflow"),
             {
@@ -320,7 +325,10 @@ class GovernmentWorkflowTests(TestCase):
         admin = self.create_workflow_admin()
         workflow = self.create_workflow()
 
-        self.client.force_login(admin)
+        self.client.force_login(
+            admin,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
 
         expected_stages = [
             ("patwari", "kanungo"),
@@ -364,7 +372,10 @@ class GovernmentWorkflowTests(TestCase):
         admin = self.create_workflow_admin()
         workflow = self.create_workflow()
 
-        self.client.force_login(admin)
+        self.client.force_login(
+            admin,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
         url = reverse(
             "government-workflow-detail",
             kwargs={"pk": workflow.pk},
@@ -415,7 +426,10 @@ class GovernmentWorkflowTests(TestCase):
         admin = self.create_workflow_admin()
         workflow = self.create_workflow()
 
-        self.client.force_login(admin)
+        self.client.force_login(
+            admin,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
         response = self.client.post(
             reverse(
                 "government-workflow-detail",
@@ -447,7 +461,10 @@ class GovernmentWorkflowTests(TestCase):
 
     def test_regular_citizen_cannot_access_government_workflow_detail(self):
         workflow = self.create_workflow()
-        self.client.force_login(self.citizen)
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
 
         response = self.client.get(
             reverse(
@@ -512,7 +529,10 @@ class GovernmentWorkflowTests(TestCase):
             role="Patwari",
             area=area,
         )
-        self.client.force_login(patwari)
+        self.client.force_login(
+            patwari,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
 
         response = self.client.post(
             reverse(
@@ -557,7 +577,10 @@ class GovernmentWorkflowTests(TestCase):
             area=area,
             active=False,
         )
-        self.client.force_login(patwari)
+        self.client.force_login(
+            patwari,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
 
         response = self.client.post(
             reverse(
@@ -605,7 +628,10 @@ class GovernmentWorkflowTests(TestCase):
             role="Patwari",
             area=staff_area,
         )
-        self.client.force_login(patwari)
+        self.client.force_login(
+            patwari,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
 
         response = self.client.post(
             reverse(
@@ -650,7 +676,10 @@ class GovernmentWorkflowTests(TestCase):
         group, _ = Group.objects.get_or_create(name="Patwari")
         patwari.groups.add(group)
 
-        self.client.force_login(patwari)
+        self.client.force_login(
+            patwari,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
         response = self.client.post(
             reverse(
                 "government-workflow-detail",
@@ -1557,3 +1586,134 @@ class PropertyRegistrationValidationTests(TestCase):
             status_code=400,
         )
         self.assertFalse(Land.objects.filter(user=self.user).exists())
+
+
+class VerifyUserSecurityTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="verify_security_admin",
+            password="TestPass123!",
+            wallet="verify-security-admin-wallet",
+            cnic="1111111111111",
+        )
+
+        self.pending_user = User.objects.create_user(
+            username="verify_security_pending",
+            password="TestPass123!",
+            wallet="verify-security-pending-wallet",
+            cnic="2222222222222",
+            is_active=False,
+        )
+
+        self.citizen = User.objects.create_user(
+            username="verify_security_citizen",
+            password="TestPass123!",
+            wallet="verify-security-citizen-wallet",
+            cnic="4444444444444",
+            is_active=True,
+        )
+
+        self.url = reverse("verify-user")
+
+    def test_get_request_never_activates_user(self):
+        self.client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.get(
+            self.url,
+            {"q": str(self.pending_user.pk)},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.pending_user.refresh_from_db()
+        self.assertFalse(self.pending_user.is_active)
+
+    def test_superuser_can_activate_user_using_post(self):
+        self.client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.post(
+            self.url,
+            {"user_id": str(self.pending_user.pk)},
+        )
+
+        self.assertRedirects(response, self.url)
+
+        self.pending_user.refresh_from_db()
+        self.assertTrue(self.pending_user.is_active)
+
+    def test_invalid_user_id_does_not_activate_any_account(self):
+        self.client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.post(
+            self.url,
+            {"user_id": "invalid-id"},
+        )
+
+        self.assertRedirects(response, self.url)
+
+        self.pending_user.refresh_from_db()
+        self.assertFalse(self.pending_user.is_active)
+
+    def test_missing_user_id_does_not_change_accounts(self):
+        self.client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.post(self.url, {})
+
+        self.assertRedirects(response, self.url)
+
+        self.pending_user.refresh_from_db()
+        self.assertFalse(self.pending_user.is_active)
+
+    def test_superuser_account_cannot_be_targeted(self):
+        target_admin = User.objects.create_superuser(
+            username="verify_security_target_admin",
+            password="TestPass123!",
+            wallet="verify-security-target-admin-wallet",
+            cnic="3333333333333",
+        )
+
+        self.client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.post(
+            self.url,
+            {"user_id": str(target_admin.pk)},
+        )
+
+        self.assertRedirects(response, self.url)
+
+        target_admin.refresh_from_db()
+        self.assertTrue(target_admin.is_superuser)
+
+    def test_non_superuser_cannot_access_verification_page(self):
+        self.client.force_login(self.citizen, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_non_superuser_cannot_activate_accounts(self):
+        self.client.force_login(self.citizen, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = self.client.post(
+            self.url,
+            {"user_id": str(self.pending_user.pk)},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.pending_user.refresh_from_db()
+        self.assertFalse(self.pending_user.is_active)
+
+    def test_csrf_protection_rejects_post_without_token(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = csrf_client.post(
+            self.url,
+            {"user_id": str(self.pending_user.pk)},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.pending_user.refresh_from_db()
+        self.assertFalse(self.pending_user.is_active)

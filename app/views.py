@@ -312,23 +312,58 @@ class Dashboard(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
 class VerifyUser(SuperuserRequiredMixin, ListView):
     model = models.User
     template_name = 'dash/verify-user.html'
+    context_object_name = 'users'
 
     def get_queryset(self):
-        return self.model.objects.filter(is_superuser=False)
+        return self.model.objects.filter(
+            is_superuser=False
+        ).order_by("-date_joined", "-pk")
 
-    def get(self, request, *args, **kwargs):
-        query = self.request.GET.get('q')
+    def post(self, request, *args, **kwargs):
+        user_id = (request.POST.get("user_id") or "").strip()
 
-        if query:
-            self.model.objects.filter(id=query).update(
-                is_active=True
+        # Accept only positive ASCII numeric user IDs.
+        if not user_id or not user_id.isascii() or not user_id.isdecimal():
+            messages.error(request, "Invalid user ID.")
+            return redirect("verify-user")
+
+        try:
+            target_user = self.model.objects.get(
+                pk=int(user_id),
+                is_superuser=False,
+            )
+        except (self.model.DoesNotExist, ValueError, OverflowError):
+            messages.error(
+                request,
+                "The requested user could not be found."
+            )
+            return redirect("verify-user")
+
+        if target_user.is_active:
+            messages.info(
+                request,
+                "This user account is already verified."
+            )
+            return redirect("verify-user")
+
+        updated = self.model.objects.filter(
+            pk=target_user.pk,
+            is_superuser=False,
+            is_active=False,
+        ).update(is_active=True)
+
+        if updated:
+            messages.success(
+                request,
+                "User account successfully verified."
+            )
+        else:
+            messages.info(
+                request,
+                "This user account is already verified."
             )
 
-        return super(VerifyUser, self).get(
-            request,
-            *args,
-            **kwargs
-        )
+        return redirect("verify-user")
 
 
 # =========================================================
