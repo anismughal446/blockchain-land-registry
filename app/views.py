@@ -966,17 +966,19 @@ def prepare_land_transfer(request):
                 status=403,
             )
 
-        from app.tax import unpaid_psid
-        _psid = unpaid_psid(land_request)
-        if _psid:
+        from app.tax import validate_transfer_tax
+        _tax_result = validate_transfer_tax(land_request)
+        if not _tax_result["ok"]:
+            _payload = {
+                "success": False,
+                "error": _tax_result["error"],
+            }
+            if _tax_result.get("psid"):
+                _payload["psid"] = _tax_result["psid"]
+
             return JsonResponse(
-                {
-                    "success": False,
-                    "error": "Tax PSID " + _psid + " is unpaid. "
-                             "Pay it under Tax & Fees before the transfer.",
-                    "psid": _psid,
-                },
-                status=402,
+                _payload,
+                status=_tax_result["status"],
             )
 
         seller_wallet = land.user.wallet
@@ -1057,6 +1059,135 @@ def prepare_land_transfer(request):
 # VERIFY META MASK OWNERSHIP TRANSFER
 # =========================================================
 
+def _final_transfer_compliance_error(land_request, land):
+    """Return a compliance error before Django ownership is finalized."""
+    from app.tax import validate_transfer_tax
+
+    tax_result = validate_transfer_tax(land_request)
+    if not tax_result.get("ok"):
+        return tax_result.get("error") or "Final tax validation failed."
+
+    active_mortgage = models.Mortgage.objects.filter(
+        land=land,
+        status="active",
+    ).first()
+
+    if active_mortgage:
+        return "An active mortgage was found."
+
+    active_restriction = _active_transfer_restriction_for_land(land)
+    if active_restriction:
+        return (
+            "An active court restriction was found "
+            "(case: {0}, order: {1})."
+        ).format(
+            active_restriction.court_case.case_number,
+            active_restriction.order_number,
+        )
+
+    return None
+
+
+
+def _record_blockchain_reconciliation_incident(
+    land_request,
+    land,
+    previous_owner,
+    intended_new_owner,
+    transaction_hash,
+    contract_address,
+    chain_id,
+    block_number,
+    block_hash,
+    previous_owner_wallet,
+    intended_new_owner_wallet,
+    reason_type,
+    failure_reason,
+):
+    """
+    Persist verified on-chain transfer evidence when Django finalization
+    is blocked. Incident and creation event are committed together.
+    Existing transaction evidence is never overwritten.
+    """
+    transaction_hash = transaction_hash.lower()
+    block_hash = (block_hash or "").lower()
+
+    evidence = {
+        "request_id": land_request.pk,
+        "land_id": land.pk,
+        "previous_owner_id": previous_owner.pk,
+        "intended_new_owner_id": intended_new_owner.pk,
+        "contract_address": contract_address,
+        "chain_id": int(chain_id),
+        "block_number": int(block_number),
+        "block_hash": block_hash,
+        "previous_owner_wallet": previous_owner_wallet,
+        "intended_new_owner_wallet": intended_new_owner_wallet,
+    }
+
+    with transaction.atomic():
+        incident, created = (
+            models.BlockchainReconciliationIncident.objects.get_or_create(
+                transaction_hash=transaction_hash,
+                defaults={
+                    **evidence,
+                    "reason_type": reason_type,
+                    "failure_reason": failure_reason,
+                },
+            )
+        )
+
+        if not created:
+            existing_evidence = {
+                "request_id": incident.request_id,
+                "land_id": incident.land_id,
+                "previous_owner_id": incident.previous_owner_id,
+                "intended_new_owner_id": incident.intended_new_owner_id,
+                "contract_address": incident.contract_address,
+                "chain_id": incident.chain_id,
+                "block_number": incident.block_number,
+                "block_hash": incident.block_hash.lower(),
+                "previous_owner_wallet": incident.previous_owner_wallet,
+                "intended_new_owner_wallet": incident.intended_new_owner_wallet,
+            }
+
+            for field, expected_value in evidence.items():
+                actual_value = existing_evidence[field]
+
+                if field in (
+                    "contract_address",
+                    "previous_owner_wallet",
+                    "intended_new_owner_wallet",
+                ):
+                    matches = (
+                        str(actual_value).lower()
+                        == str(expected_value).lower()
+                    )
+                else:
+                    matches = actual_value == expected_value
+
+                if not matches:
+                    raise ValueError(
+                        "Conflicting blockchain evidence for transaction "
+                        "{} (field: {}).".format(transaction_hash, field)
+                    )
+
+            return incident, False
+
+        models.BlockchainReconciliationEvent.objects.create(
+            incident=incident,
+            actor=previous_owner,
+            actor_role="property_owner",
+            action="created",
+            previous_status="",
+            new_status="pending",
+            remarks=failure_reason,
+            reference=transaction_hash,
+        )
+
+    return incident, True
+
+
 @login_required
 def verify_land_transfer(request):
 
@@ -1134,38 +1265,13 @@ def verify_land_transfer(request):
 
         land = land_request.land
 
+        from app.nadra_mock import identity_missing
         _ta = models.TaxAssessment.objects.filter(request=land_request).first()
         if _ta is not None and not _ta.paid:
             logger.error(
                 "Transfer verified on chain with UNPAID tax PSID=%s "
                 "request_id=%s tx_hash=%s; manual reconciliation needed",
                 _ta.psid, land_request.id, tx_hash,
-            )
-
-        restriction = _active_transfer_restriction_for_land(land)
-        if restriction:
-            logger.error(
-                "Court restriction detected during transfer verification; "
-                "blockchain transaction may already have executed. "
-                "land_id=%s case=%s order=%s tx_hash=%s",
-                land.id,
-                restriction.court_case.case_number,
-                restriction.order_number,
-                tx_hash,
-            )
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": (
-                        "A verified active court restriction was detected. "
-                        "Do not retry this transaction. Because the blockchain "
-                        "transaction may already have executed, authorized "
-                        "manual reconciliation is required."
-                    ),
-                    "court_case": restriction.court_case.case_number,
-                    "court_order": restriction.order_number,
-                },
-                status=409,
             )
 
 
@@ -1443,6 +1549,18 @@ def verify_land_transfer(request):
                 status=400
             )
 
+        raw_block_hash = receipt.get("blockHash")
+        if raw_block_hash:
+            receipt_block_hash = (
+                raw_block_hash.hex()
+                if hasattr(raw_block_hash, "hex")
+                else str(raw_block_hash)
+            )
+            if not receipt_block_hash.startswith("0x"):
+                receipt_block_hash = "0x" + receipt_block_hash
+        else:
+            receipt_block_hash = ""
+
         # =================================================
         # VERIFY BLOCKCHAIN CURRENT OWNER
         # =================================================
@@ -1520,6 +1638,52 @@ def verify_land_transfer(request):
                 user_id=request.user.id
             )
 
+            # Re-check compliance while the land row is locked.
+            # Blockchain execution has already happened; failures require
+            # authorized chain/database reconciliation.
+            compliance_error = _final_transfer_compliance_error(
+                locked_request,
+                locked_land,
+            )
+
+            if compliance_error:
+                _record_blockchain_reconciliation_incident(
+                    land_request=locked_request,
+                    land=locked_land,
+                    previous_owner=request.user,
+                    intended_new_owner=locked_request.sender,
+                    transaction_hash=tx_hash,
+                    contract_address=contract_address,
+                    chain_id=actual_chain_id,
+                    block_number=receipt["blockNumber"],
+                    block_hash=receipt_block_hash,
+                    previous_owner_wallet=seller_wallet,
+                    intended_new_owner_wallet=buyer_wallet,
+                    reason_type="compliance",
+                    failure_reason=compliance_error,
+                )
+                logger.error(
+                    "BLOCKCHAIN/DATABASE RECONCILIATION REQUIRED: "
+                    "final compliance check failed request_id=%s "
+                    "land_id=%s tx_hash=%s reason=%s",
+                    locked_request.id,
+                    locked_land.id,
+                    tx_hash,
+                    compliance_error,
+                )
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": (
+                            "Final compliance validation failed after the "
+                            "blockchain transaction executed. Do not retry. "
+                            "Authorized manual reconciliation is required. "
+                            + compliance_error
+                        ),
+                    },
+                    status=409,
+                )
+
             # Re-check replay state while the rows are locked.
             if models.LandTransferHistory.objects.filter(
                 transaction_hash=tx_hash
@@ -1544,6 +1708,48 @@ def verify_land_transfer(request):
                         "error": "This land transfer has already been completed."
                     },
                     status=409
+                )
+
+            # Re-check identity while database rows are locked,
+            # immediately before changing Django ownership.
+            missing_role = identity_missing(locked_request)
+            if missing_role:
+                identity_failure_reason = (
+                    "Identity verification is incomplete for the {}."
+                ).format(missing_role)
+                _record_blockchain_reconciliation_incident(
+                    land_request=locked_request,
+                    land=locked_land,
+                    previous_owner=request.user,
+                    intended_new_owner=locked_request.sender,
+                    transaction_hash=tx_hash,
+                    contract_address=contract_address,
+                    chain_id=actual_chain_id,
+                    block_number=receipt["blockNumber"],
+                    block_hash=receipt_block_hash,
+                    previous_owner_wallet=seller_wallet,
+                    intended_new_owner_wallet=buyer_wallet,
+                    reason_type="identity",
+                    failure_reason=identity_failure_reason,
+                )
+                logger.error(
+                    "Identity verification changed/missing before ownership "
+                    "finalization; manual reconciliation may be required. "
+                    "request_id=%s role=%s tx_hash=%s",
+                    locked_request.id, missing_role, tx_hash,
+                )
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": (
+                            "Identity verification is incomplete for the "
+                            + missing_role
+                            + ". The blockchain transaction may already have "
+                            "executed. Do not retry it; authorized manual "
+                            "reconciliation is required."
+                        ),
+                    },
+                    status=409,
                 )
 
             previous_owner_id = locked_land.user_id
@@ -2857,6 +3063,23 @@ def verify_payment_transaction(request):
                 status=400
             )
 
+        # Re-check both participants on BOTH payment requests.
+        from app.nadra_mock import identity_missing
+        missing_role = identity_missing(land_request)
+        if missing_role:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Identity verification requirements are not satisfied "
+                        "for the " + missing_role +
+                        ". Official provider verification, paid fee and "
+                        "unexpired verification are required."
+                    ),
+                },
+                status=403,
+            )
+
         # Get wallets from database
         seller_wallet = land_request.land.user.wallet
         buyer_wallet = request.user.wallet
@@ -2867,15 +3090,6 @@ def verify_payment_transaction(request):
         # No payment is marked as complete here.
         # -------------------------------------------------
         if not tx_hash:
-            from app.nadra_mock import identity_missing
-            _who = identity_missing(land_request)
-            if _who:
-                return JsonResponse(
-                    {"success": False,
-                     "error": "NADRA verification pending for the " + _who +
-                                ". Complete it before payment."},
-                    status=403)
-
             web3 = Web3(
                 Web3.HTTPProvider(settings.GANACHE_URL)
             )
@@ -5084,3 +5298,283 @@ def identity_verification(request):
         "items": items,
         "fee_amount": fee_amount,
     })
+
+
+# =========================================================
+# BLOCKCHAIN RECONCILIATION — READ-ONLY GOVERNMENT VIEWS
+# =========================================================
+
+BLOCKCHAIN_RECONCILIATION_VIEW_ROLES = (
+    "Government Officer",
+    "Land Registrar",
+    "Auditor",
+)
+
+
+@login_required
+def blockchain_reconciliation_incident_list(request):
+    """
+    Show reconciliation incidents within the user's assigned jurisdiction.
+
+    Government Officer and Land Registrar can view and later manage
+    incidents. Auditor access is strictly read-only.
+    """
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    if not user_has_government_role(
+        request.user,
+        *BLOCKCHAIN_RECONCILIATION_VIEW_ROLES
+    ):
+        return HttpResponse("Forbidden", status=403)
+
+    incidents = models.BlockchainReconciliationIncident.objects.all()
+
+    incidents = scope_land_related_queryset(
+        incidents,
+        request.user,
+        "land",
+        roles=BLOCKCHAIN_RECONCILIATION_VIEW_ROLES,
+    )
+
+    incidents = incidents.select_related(
+        "request",
+        "land",
+        "previous_owner",
+        "intended_new_owner",
+        "reviewed_by",
+    ).order_by("-created_at", "-pk")
+
+    return render(
+        request,
+        "dash/government-reconciliation-list.html",
+        {
+            "incidents": incidents,
+            "is_reconciliation_auditor": (
+                not request.user.is_superuser
+                and request.user.groups.filter(name="Auditor").exists()
+                and not request.user.groups.filter(
+                    name__in=(
+                        "Government Officer",
+                        "Land Registrar",
+                    )
+                ).exists()
+            ),
+        },
+    )
+
+
+BLOCKCHAIN_RECONCILIATION_CLAIM_ROLES = (
+    "Government Officer",
+    "Land Registrar",
+)
+
+
+def _blockchain_reconciliation_claim_role(user, land_id):
+    """
+    Return the authorized claim role, or None.
+
+    Claim access requires an actual GO/LR group, an active assignment
+    for that role, and jurisdiction access to the land.
+
+    Superusers are deliberately excluded from this action because the
+    shared jurisdiction helpers grant them unrestricted access.
+    """
+    if not user.is_authenticated or user.is_superuser:
+        return None
+
+    group_roles = set(
+        user.groups.filter(
+            name__in=BLOCKCHAIN_RECONCILIATION_CLAIM_ROLES
+        ).values_list("name", flat=True)
+    )
+
+    for role in BLOCKCHAIN_RECONCILIATION_CLAIM_ROLES:
+        if role not in group_roles:
+            continue
+
+        has_active_assignment = (
+            models.GovernmentStaffAssignment.objects.filter(
+                user=user,
+                role=role,
+                is_active=True,
+                administrative_area__is_active=True,
+            ).exists()
+        )
+
+        if not has_active_assignment:
+            continue
+
+        if has_land_area_access(user, land_id, roles=(role,)):
+            return role
+
+    return None
+
+
+@login_required
+def blockchain_reconciliation_incident_detail(request, pk):
+    """
+    Show one incident only when it is within the user's authorized area.
+
+    The scoped queryset intentionally returns 404 for incidents outside
+    the user's jurisdiction or without an official area mapping.
+    """
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    if not user_has_government_role(
+        request.user,
+        *BLOCKCHAIN_RECONCILIATION_VIEW_ROLES
+    ):
+        return HttpResponse("Forbidden", status=403)
+
+    incidents = models.BlockchainReconciliationIncident.objects.all()
+
+    incidents = scope_land_related_queryset(
+        incidents,
+        request.user,
+        "land",
+        roles=BLOCKCHAIN_RECONCILIATION_VIEW_ROLES,
+    )
+
+    incident = get_object_or_404(
+        incidents.select_related(
+            "request",
+            "land",
+            "previous_owner",
+            "intended_new_owner",
+            "reviewed_by",
+        ).prefetch_related(
+            Prefetch(
+                "events",
+                queryset=models.BlockchainReconciliationEvent.objects
+                .select_related("actor")
+                .order_by("created_at", "pk"),
+            )
+        ),
+        pk=pk,
+    )
+
+    return render(
+        request,
+        "dash/government-reconciliation-detail.html",
+        {
+            "incident": incident,
+            "can_claim_reconciliation": (
+                incident.status == "pending"
+                and _blockchain_reconciliation_claim_role(
+                    request.user,
+                    incident.land_id,
+                ) is not None
+            ),
+            "is_reconciliation_auditor": (
+                not request.user.is_superuser
+                and request.user.groups.filter(name="Auditor").exists()
+                and not request.user.groups.filter(
+                    name__in=(
+                        "Government Officer",
+                        "Land Registrar",
+                    )
+                ).exists()
+            ),
+        },
+    )
+
+
+@login_required
+def blockchain_reconciliation_incident_claim(request, pk):
+    """
+    Claim a pending incident for manual review.
+
+    This action changes only the incident review status and appends
+    an immutable audit event. It never changes land ownership or
+    blockchain evidence.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    if request.user.is_superuser:
+        return HttpResponse("Forbidden", status=403)
+
+    scoped_incidents = scope_land_related_queryset(
+        models.BlockchainReconciliationIncident.objects.all(),
+        request.user,
+        "land",
+        roles=BLOCKCHAIN_RECONCILIATION_CLAIM_ROLES,
+    )
+
+    # Resolve jurisdiction before attempting the state transition.
+    visible_incident = get_object_or_404(scoped_incidents, pk=pk)
+
+    role = _blockchain_reconciliation_claim_role(
+        request.user,
+        visible_incident.land_id,
+    )
+    if role is None:
+        return HttpResponse("Forbidden", status=403)
+
+    with transaction.atomic():
+        # Re-fetch and lock the row to prevent two reviewers claiming
+        # the same pending incident concurrently.
+        incident = get_object_or_404(
+            scoped_incidents.select_for_update(),
+            pk=pk,
+        )
+
+        # Re-check authorization after acquiring the incident lock.
+        role = _blockchain_reconciliation_claim_role(
+            request.user,
+            incident.land_id,
+        )
+        if role is None:
+            return HttpResponse("Forbidden", status=403)
+
+        # A repeated submission by the current reviewer is harmless.
+        if (
+            incident.status == "under_review"
+            and incident.reviewed_by_id == request.user.id
+        ):
+            messages.info(
+                request,
+                "You have already claimed this incident.",
+            )
+            return redirect(
+                "blockchain-reconciliation-incident-detail",
+                pk=incident.pk,
+            )
+
+        if incident.status != "pending":
+            return HttpResponse(
+                "This incident is no longer available to claim.",
+                status=409,
+            )
+
+        incident.status = "under_review"
+        incident.reviewed_by = request.user
+        incident.reviewed_at = timezone.now()
+        incident.save(update_fields=[
+            "status",
+            "reviewed_by",
+            "reviewed_at",
+            "updated_at",
+        ])
+
+        models.BlockchainReconciliationEvent.objects.create(
+            incident=incident,
+            actor=request.user,
+            actor_role=role,
+            action="claimed",
+            previous_status="pending",
+            new_status="under_review",
+            remarks="Incident claimed for manual government review.",
+            reference=incident.transaction_hash,
+        )
+
+    messages.success(
+        request,
+        "Incident successfully claimed for manual review.",
+    )
+    return redirect(
+        "blockchain-reconciliation-incident-detail",
+        pk=pk,
+    )

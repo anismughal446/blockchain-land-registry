@@ -40,14 +40,44 @@ def _create(request):
     if not land or not bank or amount <= 0:
         messages.error(request, "Valid survey no, bank and loan amount required.")
         return
+
     try:
         with transaction.atomic():
+            # Serialize mortgage creation with ownership transfer finalization.
+            locked_land = models.Land.objects.select_for_update().get(pk=land.pk)
+
+            if models.Mortgage.objects.filter(
+                land=locked_land,
+                status="active",
+            ).exists():
+                messages.warning(
+                    request,
+                    "This land already has an active mortgage.",
+                )
+                return
+
             models.Mortgage.objects.create(
-                land=land, bank_name=bank, loan_amount=amount,
-                created_by=request.user)
+                land=locked_land,
+                bank_name=bank,
+                loan_amount=amount,
+                created_by=request.user,
+            )
+
         from app.chain_freeze import freeze_land
-        freeze_land(land, "bank mortgage")
-        messages.success(request, f"Mortgage lock placed on {survey}.")
+        freeze_result = freeze_land(land, "bank mortgage")
+
+        if freeze_result is False:
+            messages.warning(
+                request,
+                "Mortgage was recorded, but blockchain freeze failed. "
+                "Do not transfer this property until the chain freeze is reconciled.",
+            )
+        else:
+            messages.success(
+                request,
+                f"Mortgage lock placed on {survey}.",
+            )
+
     except IntegrityError:
         messages.warning(request, "This land already has an active mortgage.")
 

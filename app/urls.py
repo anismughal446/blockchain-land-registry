@@ -229,4 +229,19 @@ urlpatterns = [
         name='update-government-court-order',
     ),
 
+    path(
+        "government/reconciliation/",
+        blockchain_reconciliation_incident_list,
+        name="blockchain-reconciliation-incidents",
+    ),
+    path(
+        "government/reconciliation/<int:pk>/",
+        blockchain_reconciliation_incident_detail,
+        name="blockchain-reconciliation-incident-detail",
+    ),
+    path(
+        "government/reconciliation/<int:pk>/claim/",
+        blockchain_reconciliation_incident_claim,
+        name="blockchain-reconciliation-incident-claim",
+    ),
 ]

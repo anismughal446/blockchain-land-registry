@@ -832,7 +832,7 @@ class CourtOrderSecurityTests(TestCase):
         )
 
     def test_assigned_tehsildar_can_verify_order_and_audit_is_created(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.post(
             reverse(
@@ -867,7 +867,7 @@ class CourtOrderSecurityTests(TestCase):
         )
 
     def test_citizen_cannot_verify_court_order(self):
-        self.client.force_login(self.citizen)
+        self.client.force_login(self.citizen, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.post(
             reverse(
@@ -893,7 +893,7 @@ class CourtOrderSecurityTests(TestCase):
         )
 
     def test_verification_requires_reference_and_source_confirmation(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
         url = reverse(
             "verify-government-court-order",
             kwargs={"pk": self.order.pk},
@@ -1006,7 +1006,7 @@ class GovernmentLandParcelSecurityTests(TestCase):
         )
 
     def test_assigned_officer_sees_only_parcels_in_own_area(self):
-        self.client.force_login(self.officer)
+        self.client.force_login(self.officer, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.get(reverse("government-land-parcels"))
 
@@ -1018,7 +1018,7 @@ class GovernmentLandParcelSecurityTests(TestCase):
         self.assertNotIn(self.other_parcel.pk, visible_ids)
 
     def test_assigned_officer_cannot_open_parcel_in_other_area(self):
-        self.client.force_login(self.officer)
+        self.client.force_login(self.officer, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.get(
             reverse(
@@ -1036,7 +1036,7 @@ class GovernmentLandParcelSecurityTests(TestCase):
             wallet="parcel-security-unassigned-wallet",
         )
         unassigned_officer.groups.add(self.officer_group)
-        self.client.force_login(unassigned_officer)
+        self.client.force_login(unassigned_officer, backend="django.contrib.auth.backends.ModelBackend")
 
         list_response = self.client.get(
             reverse("government-land-parcels")
@@ -1053,7 +1053,7 @@ class GovernmentLandParcelSecurityTests(TestCase):
         self.assertEqual(detail_response.status_code, 404)
 
     def test_citizen_cannot_change_parcel_status(self):
-        self.client.force_login(self.citizen)
+        self.client.force_login(self.citizen, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.post(
             reverse(
@@ -1077,7 +1077,7 @@ class GovernmentLandParcelSecurityTests(TestCase):
         )
 
     def test_authorized_officer_block_action_creates_audit_record(self):
-        self.client.force_login(self.officer)
+        self.client.force_login(self.officer, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.post(
             reverse(
@@ -1229,13 +1229,13 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
     """Regression tests for the court case/order registration GUI."""
 
     def test_authorized_tehsildar_can_open_case_registration_form(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.get(reverse("government-court-case-create"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Register Court Case")
 
     def test_authorized_tehsildar_can_register_case_for_mapped_land(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.post(
             reverse("government-court-case-create"),
             {
@@ -1258,7 +1258,7 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
         self.assertEqual(created.land_id, self.land.pk)
 
     def test_citizen_cannot_register_court_case(self):
-        self.client.force_login(self.citizen)
+        self.client.force_login(self.citizen, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.post(
             reverse("government-court-case-create"),
             {
@@ -1277,7 +1277,7 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
         )
 
     def test_case_registration_requires_exactly_one_linked_record(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.post(
             reverse("government-court-case-create"),
             {
@@ -1298,7 +1298,7 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
         )
 
     def test_authorized_tehsildar_records_order_as_unverified_with_audit(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.post(
             reverse(
                 "government-court-order-create",
@@ -1334,7 +1334,7 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
         )
 
     def test_citizen_cannot_register_court_order(self):
-        self.client.force_login(self.citizen)
+        self.client.force_login(self.citizen, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.post(
             reverse(
                 "government-court-order-create",
@@ -1356,7 +1356,7 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
         )
 
     def test_duplicate_order_number_is_rejected(self):
-        self.client.force_login(self.tehsildar)
+        self.client.force_login(self.tehsildar, backend="django.contrib.auth.backends.ModelBackend")
         response = self.client.post(
             reverse(
                 "government-court-order-create",
@@ -1426,7 +1426,7 @@ class PropertyRegistrationValidationTests(TestCase):
         )
 
     def test_valid_pdf_registers_property_for_logged_in_user(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         payload = self.valid_payload()
         payload["document"] = self.valid_pdf()
@@ -1446,7 +1446,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertTrue(land.document.name.endswith(".pdf"))
 
     def test_zero_area_is_rejected_without_creating_property(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
         payload = self.valid_payload()
         payload["area"] = "0"
 
@@ -1466,7 +1466,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
     def test_missing_document_is_rejected(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         response = self.client.post(
             self.url,
@@ -1482,7 +1482,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
     def test_unsupported_document_extension_is_rejected(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         invalid_file = SimpleUploadedFile(
             "property-test.txt",
@@ -1511,7 +1511,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertFalse(Land.objects.exists())
 
     def test_non_numeric_price_is_rejected(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         payload = self.valid_payload()
         payload["price"] = "invalid-price"
@@ -1528,7 +1528,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
     def test_pdf_with_invalid_signature_is_rejected(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         payload = self.valid_payload()
         payload["document"] = SimpleUploadedFile(
@@ -1548,7 +1548,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
     def test_empty_document_is_rejected(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         payload = self.valid_payload()
         payload["document"] = SimpleUploadedFile(
@@ -1568,7 +1568,7 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
     def test_document_larger_than_10_mb_is_rejected(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
 
         payload = self.valid_payload()
         payload["document"] = SimpleUploadedFile(

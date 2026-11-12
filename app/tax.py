@@ -130,3 +130,88 @@ def unpaid_psid(land_request):
     if a is None or a.paid:
         return None
     return a.psid
+
+
+
+def validate_transfer_tax(land_request):
+    """
+    Fail-closed tax gate for transfer preparation.
+
+    This function never creates or recalculates an assessment.
+    FBR clearance is the application's recorded officer decision,
+    not a live FBR verification.
+    """
+    if get_active_tax_config() is None:
+        return {
+            "ok": False,
+            "status": 503,
+            "error": "Tax configuration is unavailable. Transfer requires manual review.",
+        }
+
+    assessment = models.TaxAssessment.objects.filter(
+        request_id=land_request.pk,
+        land_id=land_request.land_id,
+    ).first()
+
+    if assessment is None:
+        return {
+            "ok": False,
+            "status": 409,
+            "error": "Tax assessment is missing. Transfer requires tax assessment review.",
+        }
+
+    if not assessment.paid:
+        return {
+            "ok": False,
+            "status": 402,
+            "error": (
+                "Tax PSID " + assessment.psid +
+                " is unpaid. Pay it under Tax & Fees before the transfer."
+            ),
+            "psid": assessment.psid,
+        }
+
+    clearance = (
+        models.FbrClearance.objects
+        .select_related("reviewed_by")
+        .filter(land_id=land_request.land_id)
+        .first()
+    )
+
+    if clearance is None:
+        return {
+            "ok": False,
+            "status": 403,
+            "error": "FBR clearance is missing. Obtain clearance from an authorized FBR Officer.",
+        }
+
+    if clearance.status != "clear":
+        return {
+            "ok": False,
+            "status": 403,
+            "error": "FBR clearance is not clear. Resolve the outstanding dues before transfer.",
+        }
+
+    reviewer = clearance.reviewed_by
+
+    if (
+        reviewer is None
+        or not reviewer.is_active
+        or clearance.reviewed_at is None
+        or not (
+            reviewer.is_superuser
+            or reviewer.groups.filter(name="FBR Officer").exists()
+        )
+        or not clearance.dues_amount.is_finite()
+        or clearance.dues_amount != 0
+    ):
+        return {
+            "ok": False,
+            "status": 403,
+            "error": (
+                "FBR clearance review is incomplete or invalid. "
+                "An active authorized FBR Officer must review the clearance."
+            ),
+        }
+
+    return {"ok": True}

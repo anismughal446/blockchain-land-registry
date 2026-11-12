@@ -32,13 +32,27 @@ def _handle(request):
     if not land or action not in ("clear", "flag"):
         messages.error(request, "Invalid request.")
         return
-    try:
-        dues = Decimal(request.POST.get("dues") or "0")
-    except InvalidOperation:
-        dues = Decimal("0")
-    if action == "flag" and dues <= 0:
-        messages.error(request, "Enter the pending dues amount.")
-        return
+    if action == "flag":
+        try:
+            dues = Decimal(request.POST.get("dues") or "")
+        except (InvalidOperation, ValueError, TypeError):
+            messages.error(request, "Enter a valid pending dues amount.")
+            return
+
+        if (
+            not dues.is_finite()
+            or dues <= 0
+            or dues > Decimal("99999999999999.99")
+            or dues.as_tuple().exponent < -2
+        ):
+            messages.error(
+                request,
+                "Dues must be positive, finite, within the allowed limit, "
+                "and have no more than 2 decimal places.",
+            )
+            return
+    else:
+        dues = Decimal("0.00")
     models.FbrClearance.objects.update_or_create(
         land=land,
         defaults={

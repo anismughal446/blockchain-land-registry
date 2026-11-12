@@ -39,17 +39,39 @@ def nadra_mock_verify(request):
 
 
 def identity_missing(land_request):
-    """Return 'buyer'/'seller' if that side has no verified biometric check.
+    """Return the participant role if valid provider-backed verification is absent.
 
-    Only enforced when settings.NADRA_ENFORCE is True (default False).
+    A demo/mock status is never accepted as official identity verification.
     """
     if not getattr(settings, "NADRA_ENFORCE", False):
         return None
-    for role in ("buyer", "seller"):
-        ok = models.IdentityVerification.objects.filter(
-            transfer_request=land_request, role=role,
-            cnic_status="verified", biometric_status="verified",
-        ).exists()
-        if not ok:
+
+    participants = (
+        ("buyer", land_request.sender_id),
+        ("seller", land_request.land.user_id),
+    )
+
+    for role, participant_id in participants:
+        verification = models.IdentityVerification.objects.filter(
+            transfer_request=land_request,
+            user_id=participant_id,
+            role=role,
+        ).first()
+
+        if not verification:
             return role
+
+        if not (
+            verification.consent_recorded_at
+            and verification.cnic_status == "verified"
+            and verification.biometric_status == "verified"
+            and verification.fee_status == "paid"
+            and verification.fee_payment_reference
+            and verification.identity_provider_reference
+            and verification.verified_at
+            and verification.expires_at
+            and verification.expires_at > timezone.now()
+        ):
+            return role
+
     return None

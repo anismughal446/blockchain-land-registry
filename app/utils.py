@@ -1,6 +1,12 @@
 from django.conf import settings
 from web3 import Web3
-from .contract import operation
+from hexbytes import HexBytes
+
+from .blockchain_v3 import (
+    get_web3,
+    upload_property as upload_property_v3,
+    get_property_detail as get_property_detail_v3,
+)
 
 
 CONTRACT_ADDRESS = settings.CONTRACT_ADDRESS
@@ -8,27 +14,9 @@ CONTRACT_ADDRESS = settings.CONTRACT_ADDRESS
 
 def get_verified_web3():
     """
-    Return a Web3 connection only when the configured RPC endpoint
-    is reachable and is running the expected blockchain network.
+    Connect to the configured RPC and verify the expected chain ID.
     """
-    provider = Web3.HTTPProvider(settings.GANACHE_URL)
-    web3 = Web3(provider)
-
-    if not web3.is_connected():
-        raise ConnectionError(
-            "Blockchain RPC is not reachable."
-        )
-
-    actual_chain_id = web3.eth.chain_id
-
-    if actual_chain_id != settings.EXPECTED_CHAIN_ID:
-        raise RuntimeError(
-            "Wrong blockchain network: "
-            f"expected chain ID {settings.EXPECTED_CHAIN_ID}, "
-            f"got {actual_chain_id}."
-        )
-
-    return web3
+    return get_web3(settings.GANACHE_URL)
 
 
 def web3_is_connected():
@@ -40,23 +28,25 @@ def web3_is_connected():
 
 
 def verify_wallet_address(walletId):
-    provider = Web3.HTTPProvider(settings.GANACHE_URL)
-    web3 = Web3(provider)
-    return web3.is_address(walletId)
+    try:
+        web3 = get_verified_web3()
+        return web3.is_address(walletId)
+    except Exception:
+        return False
 
 
 def deploy(walletId):
-    contract_creation = operation(
-        walletId,
-        "contract/land-registry.sol",
-        "land-registry.sol",
-        settings.GANACHE_URL,
-        "property"
+    """
+    Legacy automatic deployment is disabled.
+
+    The LandRegistryV3 contract is already deployed.
+    Deployment must be performed explicitly through the
+    dedicated deployment workflow.
+    """
+    raise RuntimeError(
+        "Legacy deployment is disabled. "
+        "Use the explicit LandRegistryV3 deployment workflow."
     )
-
-    contract_deployed = contract_creation.deploy()
-
-    return contract_deployed
 
 
 def upload_property(
@@ -66,24 +56,37 @@ def upload_property(
     landId,
     landAddress
 ):
-    upload = operation(
-        ownerWallet,
-        "contract/land-registry.sol",
-        "land-registry.sol",
-        settings.GANACHE_URL,
-        "property"
+    """
+    Register a land record through LandRegistryV3.
+
+    The inspector signs the transaction.
+    ownerWallet remains the registered property owner.
+
+    Return format is compatible with the existing VerifyLand view.
+    """
+    if not Web3.is_address(ownerWallet):
+        raise ValueError("Invalid property owner wallet address.")
+
+    if not Web3.is_address(contractId):
+        raise ValueError("Invalid LandRegistryV3 contract address.")
+
+    result = upload_property_v3(
+        contract_address=Web3.to_checksum_address(contractId),
+        land_id=int(landId),
+        owner_wallet=Web3.to_checksum_address(ownerWallet),
+        property_address=str(landAddress),
+        rpc_url=settings.GANACHE_URL,
+        private_key=privateKey,
     )
 
-    try:
-        return upload.uploadProperty(
-            contractId,
-            privateKey,
-            landId,
-            ownerWallet,
-            landAddress
-        )
-    except Exception as e:
-        return e
+    return {
+        "status": 1,
+        "transactionHash": HexBytes(result["transaction_hash"]),
+        "blockNumber": result["block_number"],
+        "landId": result["land_id"],
+        "owner": result["owner"],
+        "propertyAddress": result["property_address"],
+    }
 
 
 def property_detail(
@@ -91,20 +94,26 @@ def property_detail(
     contractId,
     landId
 ):
-    get_property_detail = operation(
-        ownerWallet,
-        "contract/land-registry.sol",
-        "land-registry.sol",
-        settings.GANACHE_URL,
-        "property"
+    """
+    Read a property from LandRegistryV3.
+
+    Preserve the legacy tuple interface:
+    (property_address, current_owner, previous_owners)
+    """
+    if not Web3.is_address(contractId):
+        raise ValueError("Invalid LandRegistryV3 contract address.")
+
+    result = get_property_detail_v3(
+        contract_address=Web3.to_checksum_address(contractId),
+        land_id=int(landId),
+        rpc_url=settings.GANACHE_URL,
     )
 
-    value = get_property_detail.getPropertyDetail(
-        contractId,
-        landId
+    return (
+        result["property_address"],
+        result["current_owner"],
+        result["previous_owners"],
     )
-
-    return value
 
 
 def transfer_property(
@@ -114,22 +123,13 @@ def transfer_property(
     buyerWallet,
     landId
 ):
-    make_transfer = operation(
-        firstOwnerWallet,
-        "contract/land-registry.sol",
-        "land-registry.sol",
-        settings.GANACHE_URL,
-        "property"
+    """
+    Legacy private-key transfer is disabled.
+
+    Ownership transfers must use the existing MetaMask workflow,
+    followed by backend transaction verification.
+    """
+    raise RuntimeError(
+        "Legacy transfer helper is disabled. "
+        "Use the MetaMask land-transfer workflow."
     )
-
-    try:
-        result = make_transfer.transfer(
-            contractId,
-            privateKey,
-            landId,
-            buyerWallet
-        )
-    except Exception as e:
-        result = e
-
-    return result

@@ -2,20 +2,15 @@ import hashlib
 
 from django.conf import settings
 from web3 import Web3
-from web3.middleware import geth_poa_middleware
+
+from .utils import get_verified_web3
 
 
 def get_web3():
-    web3 = Web3(
-        Web3.HTTPProvider(settings.GANACHE_URL)
-    )
-
-    web3.middleware_onion.inject(
-        geth_poa_middleware,
-        layer=0
-    )
-
-    return web3
+    """
+    Return an RPC connection after checking connectivity and chain ID.
+    """
+    return get_verified_web3()
 
 
 def get_fard_registry_abi():
@@ -129,11 +124,19 @@ def get_fard_registry_abi():
 
 
 def get_fard_registry():
+    """
+    Load the configured Fard contract only if valid code is deployed there.
+    """
     web3 = get_web3()
 
-    address = web3.to_checksum_address(
-        settings.FARD_REGISTRY_ADDRESS
-    )
+    configured_address = settings.FARD_REGISTRY_ADDRESS
+    if not Web3.is_address(configured_address):
+        raise ValueError("Invalid Fard registry contract address.")
+
+    address = Web3.to_checksum_address(configured_address)
+
+    if not web3.eth.get_code(address):
+        raise ValueError("No deployed Fard registry contract at configured address.")
 
     contract = web3.eth.contract(
         address=address,
@@ -141,6 +144,24 @@ def get_fard_registry():
     )
 
     return web3, contract
+
+
+def get_authorized_issuer(web3, contract):
+    """
+    Load the configured signer and ensure it owns the Fard registry.
+    """
+    if not settings.GANACHE_PRIVATE_KEY:
+        raise ValueError("Blockchain signing key is not configured.")
+
+    issuer = web3.eth.account.from_key(settings.GANACHE_PRIVATE_KEY)
+    owner = contract.functions.contractOwner().call()
+
+    if issuer.address.lower() != owner.lower():
+        raise PermissionError(
+            "Configured signing account is not the Fard registry owner."
+        )
+
+    return issuer
 
 
 def make_fard_id(fard_no):
@@ -175,9 +196,7 @@ def register_fard(
 ):
     web3, contract = get_fard_registry()
 
-    issuer = web3.eth.account.from_key(
-        settings.GANACHE_PRIVATE_KEY
-    )
+    issuer = get_authorized_issuer(web3, contract)
 
     fard_id = make_fard_id(fard_no)
 
@@ -195,7 +214,8 @@ def register_fard(
         )
 
     nonce = web3.eth.get_transaction_count(
-        issuer.address
+        issuer.address,
+        "pending"
     )
 
     transaction = contract.functions.registerFard(
@@ -254,14 +274,13 @@ def verify_fard(fard_no):
 def revoke_fard(fard_no):
     web3, contract = get_fard_registry()
 
-    issuer = web3.eth.account.from_key(
-        settings.GANACHE_PRIVATE_KEY
-    )
+    issuer = get_authorized_issuer(web3, contract)
 
     fard_id = make_fard_id(fard_no)
 
     nonce = web3.eth.get_transaction_count(
-        issuer.address
+        issuer.address,
+        "pending"
     )
 
     transaction = contract.functions.revokeFard(

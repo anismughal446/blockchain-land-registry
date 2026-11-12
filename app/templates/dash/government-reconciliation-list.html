@@ -1,0 +1,86 @@
+{% extends "dash/base.html" %}
+
+{% block title %}Blockchain Reconciliation Incidents{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">Blockchain Reconciliation</h1>
+            <p class="text-muted mb-0">
+                Verified on-chain transfers awaiting authorized database review.
+            </p>
+        </div>
+    </div>
+
+    {% if is_reconciliation_auditor %}
+        <div class="alert alert-info">
+            Auditor access: read-only. You can inspect incident evidence and history,
+            but cannot perform reconciliation actions.
+        </div>
+    {% endif %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header">
+            <strong>Reconciliation Incidents</strong>
+        </div>
+
+        <div class="card-body">
+            {% if incidents %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead>
+                            <tr>
+                                <th>Incident</th>
+                                <th>Transaction Hash</th>
+                                <th>Land ID</th>
+                                <th>Reason</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for incident in incidents %}
+                                <tr>
+                                    <td>#{{ incident.pk }}</td>
+                                    <td>
+                                        <code>{{ incident.transaction_hash|truncatechars:22 }}</code>
+                                    </td>
+                                    <td>{{ incident.land_id }}</td>
+                                    <td>{{ incident.get_reason_type_display }}</td>
+                                    <td>
+                                        {% if incident.status == "pending" %}
+                                            <span class="badge badge-warning">Pending Review</span>
+                                        {% elif incident.status == "under_review" %}
+                                            <span class="badge badge-info">Under Review</span>
+                                        {% elif incident.status == "resolved" %}
+                                            <span class="badge badge-success">Resolved</span>
+                                        {% elif incident.status == "rejected" %}
+                                            <span class="badge badge-danger">Rejected</span>
+                                        {% else %}
+                                            {{ incident.get_status_display }}
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ incident.created_at|date:"Y-m-d H:i" }}</td>
+                                    <td>
+                                        <a class="btn btn-sm btn-primary"
+                                           href="{% url 'blockchain-reconciliation-incident-detail' incident.pk %}">
+                                            View Evidence
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-secondary mb-0">
+                    No reconciliation incidents are available in your assigned jurisdiction.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

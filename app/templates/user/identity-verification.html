@@ -367,7 +367,11 @@
                           </button>
                         </form>
                       {% else %}
-                        <div class="small text-success mt-1"><i class="fas fa-check-circle"></i> NADRA verified</div>
+                        {% if item.verification.identity_provider_reference %}
+                          <div class="small text-success mt-1">Provider verification recorded</div>
+                        {% else %}
+                          <div class="small text-warning mt-1">Demo status only — not official NADRA verification</div>
+                        {% endif %}
                       {% endif %}
                     {% else %}
                       <form method="post" class="identity-consent-form">

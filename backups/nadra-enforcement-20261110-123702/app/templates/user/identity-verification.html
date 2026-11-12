@@ -1,0 +1,408 @@
+{% extends "user/base.html" %}
+
+{% block content %}
+
+<style>
+  .identity-verification-page {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .identity-verification-page .identity-verification-notice {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .identity-verification-page .identity-fee-card,
+  .identity-verification-page .card {
+    min-width: 0;
+    border-radius: 0.5rem;
+  }
+
+  .identity-verification-page .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .identity-verification-page .card-body {
+    min-width: 0;
+  }
+
+  .identity-verification-page .table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .identity-verification-page .identity-verification-table {
+    min-width: 850px;
+    margin-bottom: 0;
+  }
+
+  .identity-verification-page .identity-verification-table th {
+    white-space: nowrap;
+    vertical-align: middle;
+    font-size: 0.85rem;
+  }
+
+  .identity-verification-page .identity-verification-table td {
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+
+  .identity-verification-page .identity-verification-table form {
+    min-width: 180px;
+    max-width: 280px;
+    margin: 0;
+  }
+
+  .identity-verification-page .form-check {
+    white-space: normal;
+  }
+
+  .identity-verification-page .form-check-label {
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+
+  .identity-verification-page .btn {
+    white-space: normal;
+  }
+
+  @media (max-width: 767.98px) {
+    .identity-verification-page {
+      padding-top: 1rem !important;
+    }
+
+    .identity-verification-page h1 {
+      font-size: 1.5rem;
+    }
+
+    .identity-verification-page .card-body {
+      padding: 1rem;
+    }
+  }
+
+
+  /* IDENTITY-VERIFICATION-GUI-POLISH-20261102 */
+  .identity-verification-page .identity-page-title {
+    position: relative;
+    padding-bottom: 0.85rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+
+  .identity-verification-page .identity-page-title::after {
+    content: "";
+    display: block;
+    width: 58px;
+    height: 3px;
+    margin-top: 0.65rem;
+    border-radius: 5px;
+    background: #4e73df;
+  }
+
+  .identity-verification-page .identity-provider-notice {
+    border: 1px solid #f1d58a;
+    border-left: 4px solid #e0a800;
+    border-radius: 0.65rem;
+    padding: 1rem 1.15rem;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.035);
+  }
+
+  .identity-verification-page .identity-information-card,
+  .identity-verification-page .identity-requests-card {
+    border: 1px solid #e8edf5;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    box-shadow: 0 5px 18px rgba(31, 45, 61, 0.055) !important;
+  }
+
+  .identity-verification-page .identity-information-card {
+    border-left: 4px solid #4e73df;
+  }
+
+  .identity-verification-page .identity-section-heading {
+    letter-spacing: -0.01em;
+  }
+
+  .identity-verification-page .identity-requests-card .card-header {
+    padding: 1rem 1.25rem;
+    background: #f8faff;
+    border-bottom: 1px solid #e8edf5;
+  }
+
+  .identity-verification-page .identity-verification-table {
+    border-color: #e8edf5;
+  }
+
+  .identity-verification-page .identity-verification-table thead th {
+    padding: 0.9rem 0.8rem;
+    color: #44516a;
+    background: #f5f7fb;
+    border-bottom: 1px solid #e1e7f0;
+    font-weight: 700;
+  }
+
+  .identity-verification-page .identity-verification-table tbody td {
+    padding: 1rem 0.8rem;
+  }
+
+  .identity-verification-page .identity-verification-table tbody tr {
+    transition: background-color 0.18s ease;
+  }
+
+  .identity-verification-page .identity-verification-table tbody tr:hover {
+    background: #f8faff;
+  }
+
+  .identity-verification-page .identity-status-badge {
+    display: inline-block;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    background: #edf0f5;
+    color: #485568;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .identity-verification-page .identity-status-pending,
+  .identity-verification-page .identity-fee-pending,
+  .identity-verification-page .identity-fee-unpaid {
+    background: #fff3cd;
+    color: #795900;
+  }
+
+  .identity-verification-page .identity-status-verified,
+  .identity-verification-page .identity-fee-paid {
+    background: #d9f2e3;
+    color: #17663b;
+  }
+
+  .identity-verification-page .identity-status-failed,
+  .identity-verification-page .identity-fee-failed {
+    background: #fbe1e3;
+    color: #9b2633;
+  }
+
+  .identity-verification-page .identity-status-expired,
+  .identity-verification-page .identity-fee-refunded {
+    background: #e8eaf0;
+    color: #50596b;
+  }
+
+  .identity-verification-page .identity-detail-label {
+    color: #52627a;
+    font-weight: 700;
+  }
+
+  .identity-verification-page .identity-consent-recorded {
+    display: inline-block;
+    padding: 0.35rem 0.65rem;
+    border-radius: 0.45rem;
+    background: #d9f2e3;
+    color: #17663b;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  .identity-verification-page .identity-consent-form {
+    min-width: 190px;
+    padding: 0.75rem;
+    border: 1px solid #e8edf5;
+    border-radius: 0.6rem;
+    background: #fbfcff;
+  }
+
+  .identity-verification-page .identity-consent-form .form-check {
+    margin-bottom: 0.75rem;
+  }
+
+  .identity-verification-page .identity-consent-button {
+    min-height: 36px;
+    font-weight: 600;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .identity-verification-page .identity-consent-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(78, 115, 223, 0.2);
+  }
+
+  .identity-verification-page .identity-empty-state {
+    padding: 2.25rem 1rem !important;
+    border: 1px dashed #d8e0ec;
+    border-radius: 0.7rem;
+    background: #fafbfe;
+  }
+
+  .identity-verification-page .btn:focus-visible,
+  .identity-verification-page input:focus-visible {
+    outline: 3px solid rgba(78, 115, 223, 0.35);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 767.98px) {
+    .identity-verification-page .identity-page-title {
+      margin-bottom: 1.25rem !important;
+    }
+
+    .identity-verification-page .identity-provider-notice {
+      padding: 0.85rem;
+    }
+
+    .identity-verification-page .identity-requests-card .card-header {
+      padding: 0.9rem 1rem;
+    }
+
+    .identity-verification-page .identity-consent-form {
+      min-width: 170px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .identity-verification-page *,
+    .identity-verification-page *::before,
+    .identity-verification-page *::after {
+      transition: none !important;
+      animation: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+</style>
+
+<div class="container-fluid py-4 identity-verification-page">
+      <h1 class="h3 mb-4 text-gray-800 identity-page-title">Identity Verification</h1>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="alert alert-info" role="alert">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <div class="alert alert-warning identity-verification-notice identity-provider-notice" role="alert">
+        <strong>Important:</strong> This page records consent only.
+        An authorized identity provider and payment gateway are not connected
+        here. No CNIC or biometric data is collected, and no fee is charged.
+      </div>
+
+      <div class="card shadow mb-4 identity-fee-card identity-information-card">
+        <div class="card-body">
+          <h2 class="h6 font-weight-bold text-primary mb-2 identity-section-heading">Verification Fee Information</h2>
+          Configured verification fee:
+          <strong>PKR {{ fee_amount }}</strong>
+          <p class="text-muted mb-0">
+            This amount is informational; it is not a payment request or receipt.
+          </p>
+        </div>
+      </div>
+
+      <div class="card shadow mb-4 identity-requests-card">
+        <div class="card-header">
+          <div>
+            <h2 class="h6 font-weight-bold text-primary mb-1 identity-section-heading">Accepted Transfer Requests</h2>
+            <p class="small text-muted mb-0">Review each request and record consent when required.</p>
+          </div>
+        </div>
+        <div class="card-body">
+          {% if items %}
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle identity-verification-table">
+              <thead>
+                <tr>
+                  <th>Request</th>
+                  <th>Your role</th>
+                  <th>Buyer</th>
+                  <th>Seller</th>
+                  <th>Identity status</th>
+                  <th>Fee status</th>
+                  <th>Consent</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for item in items %}
+                <tr>
+                  <td>#{{ item.transfer_request.id }}</td>
+                  <td>{{ item.role|title }}</td>
+                  <td>{{ item.transfer_request.sender.username }}</td>
+                  <td>{{ item.transfer_request.land.user.username }}</td>
+                  <td class="identity-status-cell">
+                    {% if item.verification %}
+                      <span class="identity-status-badge identity-status-{{ item.verification.status }}">{{ item.verification.status|title }}</span><br>
+                      <small>
+                        <span class="identity-detail-label">CNIC:</span> {{ item.verification.cnic_status|title }} |
+                        <span class="identity-detail-label">Biometric:</span> {{ item.verification.biometric_status|title }}
+                      </small>
+                    {% else %}
+                      Not started
+                    {% endif %}
+                  </td>
+                  <td class="identity-fee-status-cell">
+                    {% if item.verification %}
+                      <span class="identity-status-badge identity-fee-{{ item.verification.fee_status }}">{{ item.verification.fee_status|title }}</span>
+                      (PKR {{ item.verification.fee_amount }})
+                    {% else %}
+                      Unpaid
+                    {% endif %}
+                  </td>
+                  <td class="identity-consent-cell">
+                    {% if item.verification and item.verification.consent_recorded_at %}
+                      <span class="identity-consent-recorded">Consent recorded</span>
+                      {% if item.verification.biometric_status != "verified" %}
+                        <form method="post" action="{% url 'nadra-mock-verify' %}" class="mt-2">
+                          {% csrf_token %}
+                          <input type="hidden" name="verification_id" value="{{ item.verification.id }}">
+                          <button class="btn btn-success btn-sm" type="submit">
+                            <i class="fas fa-fingerprint"></i> Simulate NADRA check (demo)
+                          </button>
+                        </form>
+                      {% else %}
+                        <div class="small text-success mt-1"><i class="fas fa-check-circle"></i> NADRA verified</div>
+                      {% endif %}
+                    {% else %}
+                      <form method="post" class="identity-consent-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="request_id"
+                               value="{{ item.transfer_request.id }}">
+                        <input type="hidden" name="role" value="{{ item.role }}">
+                        <div class="form-check mb-2">
+                          <input class="form-check-input" type="checkbox"
+                                 name="consent" value="on"
+                                 id="consent-{{ item.transfer_request.id }}-{{ item.role }}"
+                                 required>
+                          <label class="form-check-label"
+                                 for="consent-{{ item.transfer_request.id }}-{{ item.role }}">
+                            I consent to proceed with identity verification.
+                          </label>
+                        </div>
+                        <button class="btn btn-primary btn-sm identity-consent-button" type="submit">
+                          Record consent
+                        </button>
+                      </form>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+            <div class="text-center py-4 identity-empty-state">
+              <p class="font-weight-bold mb-1">No accepted transfer requests</p>
+              <p class="text-muted mb-0">There are currently no accepted transfer requests associated with your account.</p>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+</div>
+{% endblock %}

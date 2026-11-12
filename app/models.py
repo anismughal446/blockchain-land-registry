@@ -1718,3 +1718,188 @@ from django.dispatch import receiver
 def reset_fbr_clearance_after_transfer(sender, instance, created, **kwargs):
     if created:
         FbrClearance.objects.filter(land_id=instance.land_id).delete()
+
+# ============================================================
+# BLOCKCHAIN / DATABASE RECONCILIATION INCIDENTS
+# ============================================================
+
+class BlockchainReconciliationIncident(BaseModel):
+    """
+    Durable evidence of a verified on-chain transfer that could not
+    be finalized in the application database.
+    """
+
+    STATUS_CHOICES = (
+        ("pending", "Pending Review"),
+        ("under_review", "Under Review"),
+        ("resolved", "Resolved"),
+        ("rejected", "Rejected"),
+    )
+
+    REASON_CHOICES = (
+        ("compliance", "Final Compliance Check Failed"),
+        ("identity", "Identity Verification Failed"),
+    )
+
+    request = models.ForeignKey(
+        "Request",
+        on_delete=models.PROTECT,
+        related_name="reconciliation_incidents",
+    )
+
+    land = models.ForeignKey(
+        "Land",
+        on_delete=models.PROTECT,
+        related_name="reconciliation_incidents",
+    )
+
+    previous_owner = models.ForeignKey(
+        "User",
+        on_delete=models.PROTECT,
+        related_name="reconciliation_incidents_as_previous_owner",
+    )
+
+    intended_new_owner = models.ForeignKey(
+        "User",
+        on_delete=models.PROTECT,
+        related_name="reconciliation_incidents_as_intended_new_owner",
+    )
+
+    transaction_hash = models.CharField(
+        max_length=66,
+        unique=True,
+    )
+
+    contract_address = models.CharField(max_length=255)
+    chain_id = models.PositiveBigIntegerField()
+    block_number = models.PositiveBigIntegerField()
+    block_hash = models.CharField(max_length=66, blank=True, default="")
+
+    previous_owner_wallet = models.CharField(max_length=125)
+    intended_new_owner_wallet = models.CharField(max_length=125)
+
+    reason_type = models.CharField(
+        max_length=20,
+        choices=REASON_CHOICES,
+    )
+
+    failure_reason = models.TextField()
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending",
+    )
+
+    reviewed_by = models.ForeignKey(
+        "User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="blockchain_reconciliation_reviews",
+    )
+
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    resolution_notes = models.TextField(blank=True, default="")
+    resolution_reference = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("status", "created_at"),
+                name="bc_recon_status_created_idx",
+            ),
+            models.Index(
+                fields=("land", "status"),
+                name="bc_recon_land_status_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return "{} - {} - {}".format(
+            self.transaction_hash,
+            self.status,
+            self.land_id,
+        )
+
+
+class BlockchainReconciliationEvent(BaseModel):
+    ACTION_CHOICES = (
+        ("created", "Incident Created"),
+        ("claimed", "Review Started"),
+        ("note", "Review Note Added"),
+        ("resolved", "Incident Resolved"),
+        ("rejected", "Incident Rejected"),
+        ("reopened", "Incident Reopened"),
+    )
+
+    incident = models.ForeignKey(
+        BlockchainReconciliationIncident,
+        on_delete=models.PROTECT,
+        related_name="events",
+    )
+
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="blockchain_reconciliation_events",
+    )
+
+    actor_role = models.CharField(max_length=50)
+
+    action = models.CharField(
+        max_length=20,
+        choices=ACTION_CHOICES,
+    )
+
+    previous_status = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+    )
+
+    new_status = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+    )
+
+    remarks = models.TextField(blank=True, default="")
+
+    reference = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [
+            models.Index(
+                fields=("incident", "created_at"),
+                name="bc_recon_event_incident_idx",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError(
+                "Blockchain reconciliation events are immutable."
+            )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError(
+            "Blockchain reconciliation events cannot be deleted."
+        )
+
+    def __str__(self):
+        return "{} - {}".format(
+            self.incident.transaction_hash,
+            self.action,
+        )

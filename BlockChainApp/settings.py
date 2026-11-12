@@ -236,7 +236,7 @@ NADRA_ENFORCE = True
 
 # ---- Login lockout (django-axes) and session timeout ----
 AUTHENTICATION_BACKENDS = [
-    'axes.backends.AxesStandaloneBackend',
+    'axes.backends.AxesBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
 AXES_FAILURE_LIMIT = 5
