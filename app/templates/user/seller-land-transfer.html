@@ -88,7 +88,7 @@
     height: 3px;
     margin-top: 0.65rem;
     border-radius: 5px;
-    background: #4e73df;
+    background: #2878c7;
 }
 
 .seller-transfer-page > .card {
@@ -109,7 +109,7 @@
 
 .seller-transfer-page .alert-light {
     border: 1px solid #e2e8f2 !important;
-    border-left: 4px solid #4e73df !important;
+    border-left: 4px solid #2878c7 !important;
     border-radius: 10px;
     background: #f8faff;
     padding: 1rem 1.15rem;
@@ -727,11 +727,8 @@ async function startSellerTransfer(requestId, button) {
                 .padStart(64, "0");
 
 
-        const transferData =
-            "0x" +
-            "b7760c8f" +
-            landIdHex +
-            buyerAddress;
+        const transferData = prepareData.calldata ||
+            ("0x" + "b7760c8f" + landIdHex + buyerAddress);
 
 
         console.log(

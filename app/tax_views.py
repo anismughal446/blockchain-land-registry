@@ -3,6 +3,7 @@ from django.db.models import Q
 from django.views.generic import ListView
 
 from app import models
+from app.tax import record_tax_assessment_audit
 
 
 class UserTaxAssessments(LoginRequiredMixin, ListView):
@@ -44,5 +45,13 @@ def pay_tax_assessment(request, pk):
             a.paid = True
             a.paid_at = timezone.now()
             a.save(update_fields=["paid", "paid_at", "updated_at"])
+            record_tax_assessment_audit(
+                a,
+                "paid",
+                performed_by=user,
+                previous_paid=False,
+                new_paid=True,
+                reason="Demo payment marked paid; no real payment was processed.",
+            )
             messages.success(request, f"PSID {a.psid} paid (demo).")
     return redirect("tax-assessments")

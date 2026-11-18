@@ -106,22 +106,12 @@ class CustomLoginView(LoginView):
     def get_success_url(self):
         from app.portal_views import authorized_portal_for_user
 
-        user = self.request.user
-        if (not user.is_superuser
-                and user.groups.filter(name="Bank Officer").exists()):
-            return "/bank/mortgages/"
-        if (not user.is_superuser
-                and user.groups.filter(name="FBR Officer").exists()):
-            return "/government/tax-analytics/"
-        if (not user.is_superuser
-                and user.groups.filter(name="Judge").exists()):
-            return "/government/court-cases/"
-
         requested = self.request.POST.get("portal", "")
-        portal = authorized_portal_for_user(self.request.user, requested=requested)
+        portal = authorized_portal_for_user(
+            self.request.user,
+            requested=requested,
+        )
 
-        if portal == "access-denied":
-            return "/portal/access-denied/"
         return {
             "admin": "/portal/admin/",
             "citizen": "/portal/citizen/",
@@ -132,6 +122,10 @@ class CustomLoginView(LoginView):
             "registrar": "/portal/registrar/",
             "fard": "/portal/fard/",
             "auditor": "/portal/auditor/",
+            "inspector": "/portal/inspector/",
+            "judge": "/portal/judge/",
+            "bank": "/portal/bank/",
+            "fbr": "/portal/fbr/",
         }.get(portal, "/portal/access-denied/")
 class Register(CreateView):
     form_class = SignUpForm
@@ -1021,6 +1015,11 @@ def prepare_land_transfer(request):
                 status=400
             )
 
+        _extra = {}
+        from app import escrow as _esc
+        if _esc.enabled():
+            _extra["calldata"] = _esc.confirm_calldata(land)
+
         return JsonResponse(
             {
                 "success": True,
@@ -1028,7 +1027,8 @@ def prepare_land_transfer(request):
                 "land_id": land.id,
                 "seller_wallet": seller_wallet,
                 "buyer_wallet": buyer_wallet,
-                "contract_address": contract_address
+                "contract_address": contract_address,
+                **_extra
             }
         )
 
@@ -1451,7 +1451,7 @@ def verify_land_transfer(request):
             chain_tx["input"]
         )
 
-        if function.fn_name != "transfer":
+        if function.fn_name not in ("transfer", "confirmTransfer"):
             return JsonResponse(
                 {
                     "success": False,
@@ -1461,7 +1461,7 @@ def verify_land_transfer(request):
             )
 
         blockchain_land_id = decoded["_prodID"]
-        blockchain_new_owner = decoded["_NewOwner"]
+        blockchain_new_owner = decoded.get("_NewOwner", buyer_wallet)
 
         if int(blockchain_land_id) != int(land.id):
             return JsonResponse(
@@ -2157,6 +2157,7 @@ def workflow_actor_role(user):
         "Kanungo",
         "Tehsildar",
         "Land Registrar",
+        "Inspector",
         "Government Officer",
         "Auditor",
     ):
@@ -2247,6 +2248,7 @@ def workflow_user_can_access(user, workflow=None):
         "Tehsildar",
         "Government Officer",
         "Land Registrar",
+        "Inspector",
         "Auditor",
     )
 
@@ -2431,6 +2433,7 @@ def government_workflow_list(request):
             "Tehsildar",
             "Government Officer",
             "Land Registrar",
+            "Inspector",
             "Auditor",
         ),
     )
@@ -2441,18 +2444,6 @@ def government_workflow_list(request):
         "dash/workflow-list.html",
         {
             "workflow_cases": cases,
-            "can_review_workflow": (
-                request.user.is_superuser
-                or request.user.groups.filter(
-                    name__in=[
-                        "Patwari",
-                        "Kanungo",
-                        "Tehsildar",
-                        "Government Officer",
-                        "Land Registrar",
-                    ]
-                ).exists()
-            ),
         },
     )
 
@@ -2478,6 +2469,7 @@ def government_workflow_detail(request, pk):
             "Tehsildar",
             "Government Officer",
             "Land Registrar",
+            "Inspector",
             "Auditor",
         ),
     )
@@ -2655,6 +2647,9 @@ def government_workflow_detail(request, pk):
             "workflow": workflow,
             "can_review": can_review,
             "can_confirm_area": can_confirm_area,
+            "is_read_only_reviewer": request.user.groups.filter(
+                name__in=["Inspector", "Auditor"]
+            ).exists(),
         },
     )
 
@@ -3116,7 +3111,8 @@ def verify_payment_transaction(request):
                 {
                     "success": True,
                     "seller_wallet": seller_wallet,
-                    "amount_wei": str(amount_wei)
+                    "amount_wei": str(amount_wei),
+                    **__import__("app.escrow", fromlist=["x"]).pay_extra(land_request, seller_wallet)
                 }
             )
 
@@ -3151,7 +3147,7 @@ def verify_payment_transaction(request):
             )
 
         # Verify seller
-        if tx["to"].lower() != seller_wallet.lower():
+        if tx["to"].lower() != (land_request.land.contract_id if __import__("app.escrow", fromlist=["x"]).enabled() else seller_wallet).lower():
             return JsonResponse(
                 {
                     "success": False,
@@ -3175,6 +3171,10 @@ def verify_payment_transaction(request):
                 },
                 status=400
             )
+
+        _pe = __import__("app.escrow", fromlist=["x"]).payment_error(tx, land_request, seller_wallet)
+        if _pe:
+            return JsonResponse({"success": False, "error": _pe}, status=400)
 
         # Get receipt
         receipt = web3.eth.get_transaction_receipt(tx_hash)
@@ -4820,7 +4820,7 @@ def government_court_case_list(request):
     return render(
         request,
         "dash/government-court-cases.html",
-        {"court_cases": cases},
+        {"court_cases": cases, "can_create_cases": user_has_government_role(request.user, *COURT_VERIFY_ROLES)},
     )
 
 

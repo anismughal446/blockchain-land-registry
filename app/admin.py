@@ -368,3 +368,137 @@ class TaxAssessmentAdmin(admin.ModelAdmin):
     list_display = ("psid", "request", "assessed_value", "total_seller_tax",
                     "total_buyer_tax", "undervalued", "paid")
     list_filter = ("undervalued", "paid")
+    readonly_fields = tuple(field.name for field in models.TaxAssessment._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+
+@admin.register(models.FbrClearanceAuditLog)
+class FbrClearanceAuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "land",
+        "action",
+        "performed_by",
+        "previous_status",
+        "new_status",
+        "previous_dues_amount",
+        "new_dues_amount",
+        "created_at",
+    )
+    list_filter = ("action", "created_at")
+    search_fields = (
+        "land__survey_no",
+        "performed_by__username",
+        "previous_reviewed_by_username",
+        "new_reviewed_by_username",
+        "reason",
+    )
+    readonly_fields = tuple(
+        field.name for field in models.FbrClearanceAuditLog._meta.fields
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+@admin.register(models.TaxAssessmentAuditLog)
+class TaxAssessmentAuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "assessment", "action", "performed_by", "psid_snapshot",
+        "previous_paid", "new_paid", "created_at",
+    )
+    list_filter = ("action", "created_at")
+    search_fields = (
+        "psid_snapshot", "assessment__psid",
+        "performed_by__username", "reason",
+    )
+    readonly_fields = tuple(
+        field.name for field in models.TaxAssessmentAuditLog._meta.fields
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+# ============================================================
+@admin.register(models.MortgageAuditLog)
+class MortgageAuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "mortgage",
+        "land",
+        "action",
+        "bank_name_snapshot",
+        "performed_by",
+        "previous_status",
+        "new_status",
+        "blockchain_action",
+        "blockchain_result",
+        "created_at",
+    )
+    list_filter = (
+        "action",
+        "blockchain_action",
+        "blockchain_result",
+        "created_at",
+    )
+    search_fields = (
+        "land__survey_no",
+        "bank_name_snapshot",
+        "performed_by__username",
+        "noc_number_snapshot",
+        "reason",
+    )
+    readonly_fields = tuple(
+        field.name for field in models.MortgageAuditLog._meta.fields
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+# BANK OFFICER ASSIGNMENTS
+# ============================================================
+
+@admin.register(models.BankOfficerAssignment)
+class BankOfficerAssignmentAdmin(admin.ModelAdmin):
+    list_display = (
+        "user",
+        "bank_name",
+        "is_active",
+        "assigned_by",
+        "assigned_at",
+    )
+    list_filter = ("bank_name", "is_active")
+    search_fields = ("user__username", "user__cnic", "bank_name")
+    readonly_fields = ("assigned_at",)
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.assigned_by_id:
+            obj.assigned_by = request.user
+        super().save_model(request, obj, form, change)

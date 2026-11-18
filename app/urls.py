@@ -1,4 +1,5 @@
 from app.portal_views import RolePortalView, PortalAccessDeniedView
+from app.monitoring_views import SystemMonitoringDashboard, system_metrics_api
 from app.tax_views import UserTaxAssessments, pay_tax_assessment
 from app.title_views import land_chain_of_title
 from app.fbr_views import fbr_clearance
@@ -47,7 +48,13 @@ urlpatterns = [
     path('portal/registrar/', RolePortalView.as_view(portal_key='registrar'), name='registrar-portal'),
     path('portal/fard/', RolePortalView.as_view(portal_key='fard'), name='fard-portal'),
     path('portal/auditor/', RolePortalView.as_view(portal_key='auditor'), name='auditor-portal'),
+    path('portal/inspector/', RolePortalView.as_view(portal_key='inspector'), name='inspector-portal'),
+    path('portal/judge/', RolePortalView.as_view(portal_key='judge'), name='judge-portal'),
+    path('portal/bank/', RolePortalView.as_view(portal_key='bank'), name='bank-portal'),
+    path('portal/fbr/', RolePortalView.as_view(portal_key='fbr'), name='fbr-portal'),
     path('portal/admin/', RolePortalView.as_view(portal_key='admin'), name='system-admin-portal'),
+    path('monitoring/', SystemMonitoringDashboard.as_view(), name='system-monitoring'),
+    path('monitoring/api/metrics/', system_metrics_api, name='system-monitoring-metrics'),
     path('portal/access-denied/', PortalAccessDeniedView.as_view(), name='portal-access-denied'),
     path('user/add-user-land/', UserAddLand.as_view(), name='user-add-land'),
     path('user/my-land/', UserMyLand.as_view(), name='my-land'),

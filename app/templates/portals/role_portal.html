@@ -1,41 +1,211 @@
 <!DOCTYPE html>
+{% load static %}
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ portal.title }} | Pakistan Land Records</title>
-  <link href="/static/dash/css/sb-admin-2.min.css" rel="stylesheet">
-  <link href="/static/css/pk-theme.css" rel="stylesheet">
-  <style>
-    body { background:#f4f7f5; }
-    .portal-wrap { max-width:1050px; margin:40px auto; padding:0 16px; }
-    .portal-head { background:#fff; padding:28px; border-radius:12px; box-shadow:0 4px 18px #0000000b; }
-    .portal-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-top:22px; }
-    .portal-link { background:#fff; padding:20px; border-radius:10px; color:#0e6347; text-decoration:none; box-shadow:0 3px 14px #0000000a; }
-    .portal-link:hover { text-decoration:none; transform:translateY(-2px); }
-    .muted { color:#687386; }
-  </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>{{ portal.title }} | Pakistan Land Records</title>
+
+    <link href="{% static 'dash/css/sb-admin-2.min.css' %}" rel="stylesheet">
+    <link href="{% static 'css/portal-ui.css' %}" rel="stylesheet">
+    <link href="{% static 'css/pk-theme.css' %}" rel="stylesheet">
+    <link href="{% static 'css/portal-dashboard.css' %}" rel="stylesheet">
 </head>
-<body>
-<div class="portal-wrap">
-  <div class="portal-head">
-    <h1 class="h3 text-primary">{{ portal.title }}</h1>
-    <p class="muted">{{ portal.description }}</p>
-    <p class="small muted">Signed in as <strong>{{ request.user.username }}</strong></p>
-    <a href="/accounts/logout/" class="btn btn-outline-secondary btn-sm">Log out</a>
-    {% if portal_key == "citizen" %}
-      <a href="/user/dashboard/" class="btn btn-primary btn-sm">Open Citizen Dashboard</a>
-    {% endif %}
-  </div>
-  <div class="portal-grid">
-    {% for label, url in portal.links %}
-      <a class="portal-link" href="{{ url }}">
-        <strong>{{ label }}</strong>
-        <div class="small muted mt-2">Open section &rarr;</div>
-      </a>
-    {% endfor %}
-  </div>
-  <p class="small muted mt-4">Portal visibility does not grant access to restricted records. Every protected operation must validate your permissions.</p>
+
+<body class="role-portal-page">
+
+<div class="portal-shell">
+
+    <header class="portal-topbar">
+        <a class="portal-brand" href="/">
+            <span class="portal-brand-mark">PLR</span>
+            <span>
+                <strong>Pakistan Land Records</strong>
+                <small>Digital Land Administration System</small>
+            </span>
+        </a>
+
+        <div class="portal-account">
+            <span class="portal-user-avatar">
+                {{ request.user.username|first|upper }}
+            </span>
+
+            <span class="portal-user-details">
+                <strong>{{ request.user.username }}</strong>
+                <small>Signed in</small>
+            </span>
+
+            <a href="/accounts/logout/" class="portal-logout">
+                Log out
+            </a>
+        </div>
+    </header>
+
+    <main class="portal-main">
+
+        <div class="portal-breadcrumb">
+            <span>Pakistan Land Records</span>
+            <span class="breadcrumb-separator">/</span>
+            <strong>{{ portal.title }}</strong>
+        </div>
+
+        <section class="portal-hero">
+
+            <div class="portal-hero-content">
+                <span class="portal-eyebrow">
+                    DIGITAL GOVERNMENT SERVICES
+                </span>
+
+                <h1>Welcome to {{ portal.title }}</h1>
+
+                <p>{{ portal.description }}</p>
+
+                <div class="portal-hero-meta">
+                    <span class="portal-role-badge">
+                        {% if portal.role == "__superuser__" %}
+                            System Administrator
+                        {% elif portal.role %}
+                            {{ portal.role }}
+                        {% else %}
+                            Citizen
+                        {% endif %}
+                    </span>
+
+                    {% if portal_key == "inspector" or portal_key == "auditor" or portal_key == "judge" %}
+                        <span class="portal-access-badge readonly">
+                            Read-only access
+                        </span>
+                    {% else %}
+                        <span class="portal-access-badge">
+                            Authorized portal
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="portal-hero-symbol" aria-hidden="true">
+                <span class="hero-symbol-inner">PLR</span>
+                <span class="hero-symbol-caption">OFFICIAL PORTAL</span>
+            </div>
+
+        </section>
+
+        {% if portal_key == "inspector" or portal_key == "auditor" or portal_key == "judge" %}
+            <div class="portal-notice">
+                <span class="notice-icon">i</span>
+                <div>
+                    <strong>Read-only account</strong>
+                    <p>
+                        Your access is limited to the viewing permissions
+                        assigned to your role. Restricted actions remain
+                        protected by server-side authorization.
+                    </p>
+                </div>
+            </div>
+        {% endif %}
+
+        <section class="portal-section">
+
+            <div class="portal-section-heading">
+                <div>
+                    <span class="portal-section-kicker">WORKSPACE</span>
+                    <h2>Available Services</h2>
+                    <p>Choose a section to access its available functions.</p>
+                </div>
+
+                <span class="portal-module-count">
+                    {{ portal.links|length }} services
+                </span>
+            </div>
+
+            <div class="portal-grid">
+
+                {% for label, url in portal.links %}
+                    <a class="portal-module-card" href="{{ url }}">
+
+                        <div class="module-card-top">
+                            <span class="module-icon">
+                                {% if "Workflow" in label %}
+                                    WF
+                                {% elif "Land" in label %}
+                                    LR
+                                {% elif "Fard" in label %}
+                                    FD
+                                {% elif "Court" in label %}
+                                    CT
+                                {% elif "Mortgage" in label %}
+                                    BK
+                                {% elif "Tax" in label or "FBR" in label %}
+                                    TX
+                                {% elif "Citizen" in label %}
+                                    CT
+                                {% elif "Identity" in label %}
+                                    ID
+                                {% elif "Inheritance" in label %}
+                                    IN
+                                {% elif "Request" in label %}
+                                    RQ
+                                {% elif "Verify" in label %}
+                                    VR
+                                {% else %}
+                                    {{ forloop.counter|stringformat:"02d" }}
+                                {% endif %}
+                            </span>
+
+                            <span class="module-arrow" aria-hidden="true">
+                                &rarr;
+                            </span>
+                        </div>
+
+                        <h3>{{ label }}</h3>
+
+                        <p>
+                            Access the {{ label|lower }} section
+                            and its available services.
+                        </p>
+
+                        <span class="module-open">
+                            Open section <span aria-hidden="true">&rarr;</span>
+                        </span>
+
+                    </a>
+                {% empty %}
+                    <div class="portal-empty-state">
+                        No services are currently configured for this portal.
+                        Contact your system administrator.
+                    </div>
+                {% endfor %}
+
+            </div>
+        </section>
+
+        {% if portal_key == "citizen" %}
+            <section class="portal-help-card">
+                <div>
+                    <h3>Manage your land information</h3>
+                    <p>Open your citizen dashboard to view your personal land services.</p>
+                </div>
+                <a href="/user/dashboard/" class="portal-primary-button">
+                    Citizen Dashboard &rarr;
+                </a>
+            </section>
+        {% endif %}
+
+        <footer class="portal-footer">
+            <div>
+                <strong>Pakistan Land Records</strong>
+                <span>Digital land administration and record services</span>
+            </div>
+
+            <p>
+                Access to restricted records and operations is controlled
+                by server-side permissions.
+            </p>
+        </footer>
+
+    </main>
 </div>
+
 </body>
 </html>

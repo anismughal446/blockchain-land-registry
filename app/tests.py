@@ -704,6 +704,378 @@ class GovernmentWorkflowTests(TestCase):
         )
 
 
+    def test_auditor_and_inspector_can_view_workflow_read_only(self):
+        workflow = self.create_workflow()
+
+        for role, username, wallet in (
+            ("Auditor", "workflow_readonly_auditor", "wallet-readonly-auditor"),
+            ("Inspector", "workflow_readonly_inspector", "wallet-readonly-inspector"),
+        ):
+            reviewer = self.create_government_reviewer(
+                username=username,
+                wallet=wallet,
+                role=role,
+                area=self.workflow_area,
+            )
+
+            self.client.force_login(
+                reviewer,
+                backend="django.contrib.auth.backends.ModelBackend",
+            )
+
+            response = self.client.get(
+                reverse(
+                    "government-workflow-detail",
+                    kwargs={"pk": workflow.pk},
+                )
+            )
+
+            self.assertEqual(response.status_code, 200)
+
+            self.assertNotContains(
+                response, "Approve / Forward to Next Stage"
+            )
+            self.assertNotContains(response, "Return to Citizen")
+            self.assertNotContains(response, "Reject Application")
+            self.assertNotContains(response, "Add Official Note")
+
+            self.client.logout()
+
+    def test_auditor_and_inspector_cannot_perform_workflow_actions(self):
+        workflow = self.create_workflow()
+
+        original_stage = workflow.stage
+        original_status = workflow.status
+        original_remarks = workflow.official_remarks
+        original_assigned_to_id = workflow.assigned_to_id
+        original_reviewed_at = workflow.reviewed_at
+        original_event_count = workflow.events.count()
+
+        actions = ("approved", "rejected", "returned", "note")
+
+        for role, username, wallet in (
+            ("Auditor", "workflow_action_auditor", "wallet-action-auditor"),
+            ("Inspector", "workflow_action_inspector", "wallet-action-inspector"),
+        ):
+            reviewer = self.create_government_reviewer(
+                username=username,
+                wallet=wallet,
+                role=role,
+                area=self.workflow_area,
+            )
+
+            self.client.force_login(
+                reviewer,
+                backend="django.contrib.auth.backends.ModelBackend",
+            )
+
+            for action in actions:
+                response = self.client.post(
+                    reverse(
+                        "government-workflow-detail",
+                        kwargs={"pk": workflow.pk},
+                    ),
+                    {
+                        "action": action,
+                        "remarks": "Unauthorized test action.",
+                    },
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    403,
+                    msg=f"{role} unexpectedly performed action: {action}",
+                )
+
+                workflow.refresh_from_db()
+
+                self.assertEqual(workflow.stage, original_stage)
+                self.assertEqual(workflow.status, original_status)
+                self.assertEqual(workflow.official_remarks, original_remarks)
+                self.assertEqual(
+                    workflow.assigned_to_id,
+                    original_assigned_to_id,
+                )
+                self.assertEqual(workflow.reviewed_at, original_reviewed_at)
+                self.assertEqual(
+                    workflow.events.count(),
+                    original_event_count,
+                )
+
+                self.assertFalse(
+                    GovernmentWorkflowEvent.objects.filter(
+                        workflow=workflow,
+                        actor=reviewer,
+                        action=action,
+                    ).exists()
+                )
+
+            self.client.logout()
+
+
+    def test_assigned_patwari_can_confirm_unconfirmed_area(self):
+        workflow = self.create_workflow()
+        workflow.administrative_area_confirmed = False
+        workflow.save(update_fields=["administrative_area_confirmed"])
+
+        reviewer = self.create_government_reviewer(
+            username="area_confirm_patwari",
+            wallet="wallet-area-confirm-patwari",
+            role="Patwari",
+            area=self.workflow_area,
+        )
+
+        self.client.force_login(
+            reviewer,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            reverse("government-workflow-detail", kwargs={"pk": workflow.pk}),
+            {
+                "action": "confirm_area",
+                "remarks": "Jurisdiction verified by Patwari.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        workflow.refresh_from_db()
+        self.assertTrue(workflow.administrative_area_confirmed)
+
+        event = GovernmentWorkflowEvent.objects.get(
+            workflow=workflow,
+            actor=reviewer,
+            action="area_confirmed",
+        )
+        self.assertEqual(event.from_stage, workflow.stage)
+        self.assertEqual(event.to_stage, workflow.stage)
+        self.assertIn("Jurisdiction verified by Patwari.", event.remarks)
+
+    def test_assigned_government_officer_can_confirm_unconfirmed_area(self):
+        workflow = self.create_workflow()
+        workflow.administrative_area_confirmed = False
+        workflow.save(update_fields=["administrative_area_confirmed"])
+
+        reviewer = self.create_government_reviewer(
+            username="area_confirm_gov_officer",
+            wallet="wallet-area-confirm-officer",
+            role="Government Officer",
+            area=self.workflow_area,
+        )
+
+        self.client.force_login(
+            reviewer,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            reverse("government-workflow-detail", kwargs={"pk": workflow.pk}),
+            {"action": "confirm_area", "remarks": "Official verification."},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        workflow.refresh_from_db()
+        self.assertTrue(workflow.administrative_area_confirmed)
+        self.assertTrue(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                actor=reviewer,
+                action="area_confirmed",
+            ).exists()
+        )
+
+    def test_superuser_can_confirm_unconfirmed_area(self):
+        workflow = self.create_workflow()
+        workflow.administrative_area_confirmed = False
+        workflow.save(update_fields=["administrative_area_confirmed"])
+
+        admin = self.create_workflow_admin()
+
+        self.client.force_login(
+            admin,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            reverse("government-workflow-detail", kwargs={"pk": workflow.pk}),
+            {"action": "confirm_area", "remarks": "Admin verification."},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        workflow.refresh_from_db()
+        self.assertTrue(workflow.administrative_area_confirmed)
+        self.assertTrue(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                actor=admin,
+                action="area_confirmed",
+            ).exists()
+        )
+
+    def test_unauthorized_roles_and_citizen_cannot_confirm_area(self):
+        workflow = self.create_workflow()
+        workflow.administrative_area_confirmed = False
+        workflow.save(update_fields=["administrative_area_confirmed"])
+
+        unauthorized_users = []
+
+        for role, username, wallet in (
+            ("Kanungo", "area_denied_kanungo", "wallet-area-denied-kanungo"),
+            ("Tehsildar", "area_denied_tehsildar", "wallet-area-denied-tehsildar"),
+            ("Land Registrar", "area_denied_registrar", "wallet-area-denied-registrar"),
+            ("Inspector", "area_denied_inspector", "wallet-area-denied-inspector"),
+            ("Auditor", "area_denied_auditor", "wallet-area-denied-auditor"),
+        ):
+            reviewer = self.create_government_reviewer(
+                username=username,
+                wallet=wallet,
+                role=role,
+                area=self.workflow_area,
+            )
+            unauthorized_users.append(reviewer)
+
+        unauthorized_users.append(self.citizen)
+
+        url = reverse(
+            "government-workflow-detail",
+            kwargs={"pk": workflow.pk},
+        )
+
+        for user in unauthorized_users:
+            self.client.force_login(
+                user,
+                backend="django.contrib.auth.backends.ModelBackend",
+            )
+
+            response = self.client.post(
+                url,
+                {
+                    "action": "confirm_area",
+                    "remarks": "Unauthorized confirmation attempt.",
+                },
+            )
+
+            self.assertEqual(
+                response.status_code,
+                403,
+                msg=f"{user.username} unexpectedly confirmed the area.",
+            )
+
+            workflow.refresh_from_db()
+            self.assertFalse(workflow.administrative_area_confirmed)
+
+            self.assertFalse(
+                GovernmentWorkflowEvent.objects.filter(
+                    workflow=workflow,
+                    actor=user,
+                    action="area_confirmed",
+                ).exists()
+            )
+
+            self.client.logout()
+
+        self.assertEqual(workflow.events.count(), 0)
+
+    def test_inactive_or_wrong_area_assignment_cannot_confirm_area(self):
+        workflow = self.create_workflow()
+        workflow.administrative_area_confirmed = False
+        workflow.save(update_fields=["administrative_area_confirmed"])
+
+        wrong_area = AdministrativeArea.objects.create(
+            name="Different Test District",
+            code="TEST-WF-DIFFERENT-DISTRICT",
+            area_type="district",
+        )
+
+        inactive_reviewer = self.create_government_reviewer(
+            username="area_inactive_patwari",
+            wallet="wallet-area-inactive-patwari",
+            role="Patwari",
+            area=self.workflow_area,
+            active=False,
+        )
+
+        wrong_area_reviewer = self.create_government_reviewer(
+            username="area_wrong_patwari",
+            wallet="wallet-area-wrong-patwari",
+            role="Patwari",
+            area=wrong_area,
+        )
+
+        url = reverse(
+            "government-workflow-detail",
+            kwargs={"pk": workflow.pk},
+        )
+
+        for reviewer in (inactive_reviewer, wrong_area_reviewer):
+            self.client.force_login(
+                reviewer,
+                backend="django.contrib.auth.backends.ModelBackend",
+            )
+
+            response = self.client.post(
+                url,
+                {"action": "confirm_area", "remarks": "Test attempt."},
+            )
+
+            self.assertEqual(
+                response.status_code,
+                404,
+                msg=f"{reviewer.username} should not access this jurisdiction.",
+            )
+
+            workflow.refresh_from_db()
+            self.assertFalse(workflow.administrative_area_confirmed)
+
+            self.assertFalse(
+                GovernmentWorkflowEvent.objects.filter(
+                    workflow=workflow,
+                    actor=reviewer,
+                    action="area_confirmed",
+                ).exists()
+            )
+
+            self.client.logout()
+
+        self.assertEqual(workflow.events.count(), 0)
+
+    def test_already_confirmed_area_cannot_be_confirmed_again(self):
+        workflow = self.create_workflow()
+        self.assertTrue(workflow.administrative_area_confirmed)
+
+        reviewer = self.create_government_reviewer(
+            username="area_duplicate_patwari",
+            wallet="wallet-area-duplicate-patwari",
+            role="Patwari",
+            area=self.workflow_area,
+        )
+
+        self.client.force_login(
+            reviewer,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            reverse("government-workflow-detail", kwargs={"pk": workflow.pk}),
+            {"action": "confirm_area", "remarks": "Duplicate attempt."},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        workflow.refresh_from_db()
+        self.assertTrue(workflow.administrative_area_confirmed)
+        self.assertFalse(
+            GovernmentWorkflowEvent.objects.filter(
+                workflow=workflow,
+                actor=reviewer,
+                action="area_confirmed",
+            ).exists()
+        )
+
+
 class CourtOrderSecurityTests(TestCase):
     def setUp(self):
         self.citizen = User.objects.create_user(
@@ -1378,6 +1750,97 @@ class CourtRegistrationGuiTests(CourtOrderSecurityTests):
             ).count(),
             1,
         )
+
+
+class CourtRolePermissionTests(CourtOrderSecurityTests):
+    """GUI permissions for court staff, citizens, and superusers."""
+
+    def setUp(self):
+        super().setUp()
+        self.auditor = self._create_staff("court_test_auditor", "Auditor")
+        self.judge = self._create_staff("court_test_judge", "Judge")
+
+    def _create_staff(self, username, role):
+        user = User.objects.create_user(
+            username=username,
+            password="TestPass123!",
+            wallet="test-wallet-" + username,
+        )
+        group, _ = Group.objects.get_or_create(name=role)
+        user.groups.add(group)
+        GovernmentStaffAssignment.objects.create(
+            user=user,
+            administrative_area=self.area,
+            role=role,
+            is_active=True,
+        )
+        return user
+
+    def _case_list(self):
+        return self.client.get(reverse("government-court-cases"))
+
+    def _case_detail(self):
+        return self.client.get(
+            reverse(
+                "government-court-case-detail",
+                kwargs={"pk": self.court_case.pk},
+            )
+        )
+
+    def test_auditor_has_read_only_court_access(self):
+        self.client.force_login(self.auditor)
+        listing = self._case_list()
+        detail = self._case_detail()
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotContains(listing, "Register Court Case")
+        self.assertNotContains(detail, "Record Court Order")
+
+    def test_judge_has_read_only_court_access(self):
+        self.client.force_login(self.judge)
+        listing = self._case_list()
+        detail = self._case_detail()
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotContains(listing, "Register Court Case")
+        self.assertNotContains(detail, "Record Court Order")
+
+    def test_tehsildar_can_see_court_management_actions(self):
+        self.client.force_login(self.tehsildar)
+        listing = self._case_list()
+        detail = self._case_detail()
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(listing, "Register Court Case")
+        self.assertContains(detail, "Record Court Order")
+
+    def test_citizen_cannot_access_government_court_pages(self):
+        self.client.force_login(self.citizen)
+
+        self.assertEqual(self._case_list().status_code, 403)
+        self.assertEqual(self._case_detail().status_code, 403)
+
+    def test_superuser_can_see_court_management_actions(self):
+        admin = User.objects.create_user(
+            username="court_test_superuser",
+            password="TestPass123!",
+            wallet="test-wallet-court-superuser",
+        )
+        admin.is_staff = True
+        admin.is_superuser = True
+        admin.save(update_fields=["is_staff", "is_superuser"])
+
+        self.client.force_login(admin)
+        listing = self._case_list()
+        detail = self._case_detail()
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(listing, "Register Court Case")
+        self.assertContains(detail, "Record Court Order")
 
 
 class PropertyRegistrationValidationTests(TestCase):

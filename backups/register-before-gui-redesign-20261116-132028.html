@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="en">
+
+<head>
+
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+    <title>Create Account</title>
+
+    <link href="{% static 'dash/vendor/fontawesome-free/css/all.min.css' %}" rel="stylesheet" type="text/css">
+
+    <link href="https://fonts.googleapis.com/css?family=Nunito:200,300,400,600,700,800,900"
+        rel="stylesheet">
+
+    <link href="{% static 'dash/css/sb-admin-2.min.css' %}" rel="stylesheet">
+
+
+<style>
+body.bg-gradient-primary {
+  background: linear-gradient(135deg, #173b70 0%, #315fa4 55%, #557fc0 100%);
+  min-height: 100vh;
+}
+.portal-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.portal-info-card {
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 3px;
+  border: 1px solid #e2e8f1;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+}
+.portal-info-card.citizen-card {
+  background: #edf4ff;
+  border-color: #4e73df;
+}
+.portal-info-icon { color: #4e73df; font-size: 1.1rem; }
+.portal-info-title { color: #344563; font-size: .68rem; font-weight: 800; line-height: 1.15; }
+.portal-info-desc { color: #778197; font-size: .61rem; line-height: 1.15; }
+@media (max-width: 380px) {
+  .portal-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+
+<style id="reg-green">
+body.bg-gradient-primary { background: linear-gradient(135deg, #0b2e26 0%, #13815c 60%, #3fa47f 100%) !important; }
+.portal-info-icon { color: #13815c !important; }
+.btn-primary, .btn-user { background: #13815c !important; border-color: #13815c !important; }
+.btn-primary:hover, .btn-user:hover { background: #0e6347 !important; }
+input:focus, select:focus { border-color: #13815c !important; box-shadow: 0 0 0 .2rem rgba(19,129,92,.15) !important; }
+</style>
+</head>
+
+<body class="bg-gradient-primary">
+
+    <div class="container">
+
+        <div class="card o-hidden border-0 shadow-lg my-5">
+
+            <div class="card-body p-0">
+
+                <div class="row">
+
+                    <div class="col-lg-7 d-none d-lg-block"
+                        style="background: url('{% static 'dash/img/banner.png' %}');
+                        background-position: center;
+                        background-size: cover;">
+                    </div>
+
+                    <div class="col-lg-5">
+
+                        <div class="p-5">
+
+                            <div class="text-center">
+
+                                <h1 class="h4 text-gray-900 mb-2">
+                                    Create an Account
+                                </h1>
+
+                                <p class="text-muted mb-4">
+                                    Connect your MetaMask wallet to continue
+                                </p>
+
+                            </div>
+
+                            
+
+<div id="portal-guide" class="portal-guide mb-4">
+  <div class="text-center mb-3">
+    <h2 class="h6 font-weight-bold text-gray-800 mb-1">Explore the Portals</h2>
+    <p class="small text-muted mb-0">Choose the portal relevant to your role.</p>
+  </div>
+  <div id="portal-info-grid" class="portal-info-grid">
+    <div class="portal-info-card citizen-card">
+      <span class="portal-info-icon"><i class="fas fa-user"></i></span>
+      <span class="portal-info-title">Citizen</span>
+      <span class="portal-info-desc">Public land services</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-map-marked-alt"></i></span>
+      <span class="portal-info-title">Patwari</span>
+      <span class="portal-info-desc">Field records</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-clipboard-check"></i></span>
+      <span class="portal-info-title">Kanungo</span>
+      <span class="portal-info-desc">Record review</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-landmark"></i></span>
+      <span class="portal-info-title">Tehsildar</span>
+      <span class="portal-info-desc">Case review</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-building"></i></span>
+      <span class="portal-info-title">Govt Officer</span>
+      <span class="portal-info-desc">Official records</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-file-signature"></i></span>
+      <span class="portal-info-title">Land Registrar</span>
+      <span class="portal-info-desc">Registration</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-file-alt"></i></span>
+      <span class="portal-info-title">Fard Officer</span>
+      <span class="portal-info-desc">Fard requests</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-search"></i></span>
+      <span class="portal-info-title">Auditor</span>
+      <span class="portal-info-desc">Audit access</span>
+    </div>
+    <div class="portal-info-card">
+      <span class="portal-info-icon"><i class="fas fa-user-shield"></i></span>
+      <span class="portal-info-title">System Admin</span>
+      <span class="portal-info-desc">Superuser only</span>
+    </div>
+  </div>
+  <p class="small text-muted mt-3 mb-0">
+    <i class="fas fa-lock mr-1"></i>
+    Public registration is for citizens only. Government roles and system administration require authorized accounts.
+  </p>
+</div>
+
+
+
+<form method="post" id="registerForm">
+
+                                {% csrf_token %}
+
+                                {% for field in form %}
+
+                                    {% if field.name != "wallet" %}
+
+                                        <div class="form-group">
+
+                                            {{ field.label_tag }}
+
+                                            {{ field }}
+
+                                            {% if field.help_text %}
+                                                <small class="form-text text-muted">
+                                                    {{ field.help_text }}
+                                                </small>
+                                            {% endif %}
+
+                                            {% for error in field.errors %}
+                                                <small class="text-danger d-block">
+                                                    {{ error }}
+                                                </small>
+                                            {% endfor %}
+
+                                        </div>
+
+                                    {% endif %}
+
+                                {% endfor %}
+
+
+                                <!-- WALLET SECTION -->
+
+                                <div class="form-group">
+
+                                    <label>
+                                        Wallet
+                                    </label>
+
+                                    <button
+                                        type="button"
+                                        id="connectWalletBtn"
+                                        class="btn btn-warning btn-block">
+
+                                        <i class="fas fa-wallet"></i>
+                                        Connect MetaMask
+
+                                    </button>
+
+                                    <input
+                                        type="hidden"
+                                        name="wallet"
+                                        id="wallet"
+                                        value="{{ form.wallet.value|default:'' }}">
+
+                                    <small
+                                        id="walletStatus"
+                                        class="form-text text-muted">
+
+                                        MetaMask wallet is not connected.
+
+                                    </small>
+
+                                    {% for error in form.wallet.errors %}
+                                        <small class="text-danger d-block">
+                                            {{ error }}
+                                        </small>
+                                    {% endfor %}
+
+                                </div>
+
+
+                                <!-- SIGN UP -->
+
+                                <button
+                                    type="submit"
+                                    id="signupBtn"
+                                    class="btn btn-primary btn-block"
+                                    disabled>
+
+                                    <i class="fas fa-user-plus"></i>
+                                    Create Account
+
+                                </button>
+
+                            </form>
+
+
+                            <hr>
+
+
+                            <div class="text-center">
+
+                                <a class="small" href="{% url 'login' %}">
+                                    Already have an account? Login!
+                                </a>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const connectButton =
+        document.getElementById("connectWalletBtn");
+
+    const signupButton =
+        document.getElementById("signupBtn");
+
+    const walletInput =
+        document.getElementById("wallet");
+
+    const walletStatus =
+        document.getElementById("walletStatus");
+
+
+    async function connectWallet() {
+
+        if (typeof window.ethereum === "undefined") {
+
+            walletStatus.innerHTML =
+                '<span class="text-danger">' +
+                'MetaMask is not installed. Please install MetaMask first.' +
+                '</span>';
+
+            return;
+        }
+
+
+        try {
+
+            connectButton.disabled = true;
+
+            connectButton.innerHTML =
+                '<i class="fas fa-spinner fa-spin"></i> Connecting...';
+
+
+            const accounts =
+                await window.ethereum.request({
+                    method: "eth_requestAccounts"
+                });
+
+
+            if (!accounts || accounts.length === 0) {
+
+                throw new Error(
+                    "No MetaMask account was selected."
+                );
+
+            }
+
+
+            const wallet =
+                accounts[0];
+
+
+            walletInput.value = wallet;
+
+
+            walletStatus.innerHTML =
+                '<span class="text-success">' +
+                '<i class="fas fa-check-circle"></i> ' +
+                'Wallet connected: ' +
+                wallet.substring(0, 6) +
+                '...' +
+                wallet.substring(wallet.length - 4) +
+                '</span>';
+
+
+            connectButton.innerHTML =
+                '<i class="fas fa-check"></i> Wallet Connected';
+
+
+            connectButton.classList.remove("btn-warning");
+            connectButton.classList.add("btn-success");
+
+
+            signupButton.disabled = false;
+
+        }
+
+        catch (error) {
+
+            console.error(error);
+
+            walletStatus.innerHTML =
+                '<span class="text-danger">' +
+                'Could not connect MetaMask: ' +
+                error.message +
+                '</span>';
+
+            connectButton.disabled = false;
+
+            connectButton.innerHTML =
+                '<i class="fas fa-wallet"></i> Connect MetaMask';
+
+        }
+
+    }
+
+
+    connectButton.addEventListener(
+        "click",
+        connectWallet
+    );
+
+
+    if (typeof window.ethereum !== "undefined") {
+
+        window.ethereum.on(
+            "accountsChanged",
+            function (accounts) {
+
+                if (accounts.length === 0) {
+
+                    walletInput.value = "";
+
+                    signupButton.disabled = true;
+
+                    walletStatus.innerHTML =
+                        '<span class="text-danger">' +
+                        'MetaMask wallet disconnected.' +
+                        '</span>';
+
+                    connectButton.disabled = false;
+
+                    connectButton.innerHTML =
+                        '<i class="fas fa-wallet"></i> Connect MetaMask';
+
+                    connectButton.classList.remove("btn-success");
+                    connectButton.classList.add("btn-warning");
+
+                }
+
+                else {
+
+                    walletInput.value = accounts[0];
+
+                    walletStatus.innerHTML =
+                        '<span class="text-success">' +
+                        '<i class="fas fa-check-circle"></i> ' +
+                        'Wallet connected: ' +
+                        accounts[0].substring(0, 6) +
+                        '...' +
+                        accounts[0].substring(accounts[0].length - 4) +
+                        '</span>';
+
+                    signupButton.disabled = false;
+
+                }
+
+            }
+        );
+
+    }
+
+});
+
+</script>
+
+</body>
+
+</html>

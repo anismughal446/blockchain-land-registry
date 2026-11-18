@@ -1,8 +1,15 @@
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
 from django.views.generic import TemplateView
 
 from app.government_access import area_ids_for_user
+from app.mortgage import is_bank_officer
+
+GOVERNMENT_ONLY_ROLES = frozenset({
+    "Patwari", "Kanungo", "Tehsildar", "Government Officer",
+    "Land Registrar", "Inspector", "Fard Officer", "Auditor",
+    "Judge", "Bank Officer", "FBR Officer",
+})
 
 
 PORTALS = {
@@ -98,12 +105,46 @@ PORTALS = {
             ("Verify Fard", "/fard/verify/"),
         ],
     },
+    "inspector": {
+        "title": "Inspector Portal",
+        "role": "Inspector",
+        "description": "View government workflows within your authorized jurisdiction. Review and approval actions are restricted to the designated workflow roles.",
+        "links": [
+            ("Government Workflows", "/government/workflows/"),
+        ],
+    },
+    "judge": {
+        "title": "Judicial Portal",
+        "role": "Judge",
+        "description": "Read-only access to court cases within your assigned jurisdiction.",
+        "links": [
+            ("Government Court Cases", "/government/court-cases/"),
+        ],
+    },
+    "bank": {
+        "title": "Bank Officer Portal",
+        "role": "Bank Officer",
+        "description": "Manage permitted land mortgage and release operations.",
+        "links": [
+            ("Bank Mortgages", "/bank/mortgages/"),
+        ],
+    },
+    "fbr": {
+        "title": "FBR Officer Portal",
+        "role": "FBR Officer",
+        "description": "Access tax analytics and property tax-clearance functions.",
+        "links": [
+            ("FBR Tax Analytics", "/government/tax-analytics/"),
+            ("FBR Property Clearance", "/fbr/clearance/"),
+        ],
+    },
     "admin": {
         "title": "System Admin Portal",
         "role": "__superuser__",
         "description": "System administration entry point. Only a Django superuser can access this portal.",
         "links": [
             ("Django Administration", "/admin/"),
+            ("System Monitoring Dashboard", "/monitoring/"),
             ("Tax Analytics", "/government/tax-analytics/"),
             ("Bank Mortgages", "/bank/mortgages/"),
             ("Government Workflows", "/government/workflows/"),
@@ -141,12 +182,22 @@ def authorized_portal_for_user(user, requested=""):
         ("Land Registrar", "registrar"),
         ("Fard Officer", "fard"),
         ("Auditor", "auditor"),
+        ("Inspector", "inspector"),
+        ("Judge", "judge"),
     )
 
     user_roles = set(user.groups.values_list("name", flat=True))
-    government_group_roles = {role for role, key in role_to_key}
+    government_group_roles = set(GOVERNMENT_ONLY_ROLES)
 
     authorized = []
+
+    # Bank and FBR roles are controlled by their own group-based views.
+    # They do not use GovernmentStaffAssignment jurisdiction records.
+    if "Bank Officer" in user_roles and is_bank_officer(user):
+        authorized.append("bank")
+    if "FBR Officer" in user_roles:
+        authorized.append("fbr")
+
     for role, key in role_to_key:
         if role not in user_roles:
             continue
@@ -165,7 +216,7 @@ def authorized_portal_for_user(user, requested=""):
     return "citizen"
 
 
-class RolePortalView(LoginRequiredMixin, TemplateView):
+class RolePortalView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     template_name = "portals/role_portal.html"
     portal_key = None
 
@@ -184,34 +235,30 @@ class RolePortalView(LoginRequiredMixin, TemplateView):
 
         if config["role"] is None:
             # Government staff and superusers should not use the citizen portal.
-            gov_roles = {role for role, portal in (
-                ("Patwari", "patwari"),
-                ("Kanungo", "kanungo"),
-                ("Tehsildar", "tehsildar"),
-                ("Government Officer", "government-officer"),
-                ("Land Registrar", "registrar"),
-                ("Fard Officer", "fard"),
-                ("Auditor", "auditor"),
-            )}
             return (
                 user.is_authenticated
                 and not user.is_superuser
-                and not user.groups.filter(name__in=gov_roles).exists()
+                and not user.groups.filter(
+                    name__in=GOVERNMENT_ONLY_ROLES
+                ).exists()
             )
 
         role = config["role"]
         if not user.groups.filter(name=role).exists():
             return False
 
+        # Bank access requires an active bank assignment.
+        if key == "bank":
+            return is_bank_officer(user)
+
+        # FBR access remains group-based.
+        if key == "fbr":
+            return True
+
+        # All jurisdiction-based government roles, including Inspector
+        # and Judge, require an active area assignment.
         area_ids = area_ids_for_user(user, roles=(role,))
         return bool(area_ids)
-
-    def get(self, request, *args, **kwargs):
-        if not self.test_func():
-            raise PermissionDenied(
-                "Your account does not have the role and active area assignment required for this portal."
-            )
-        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

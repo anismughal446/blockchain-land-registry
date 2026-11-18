@@ -96,6 +96,13 @@
             </form>
         </div>
     </div>
+    {% elif is_read_only_reviewer %}
+        <div class="alert alert-info">
+            <strong>Read-only access:</strong>
+            You can view this workflow and its audit history.
+            Approval, rejection, return, area confirmation and official-note
+            actions are restricted to designated government officers.
+        </div>
     {% elif workflow.status == "in_review" %}
         <div class="alert alert-info">
             This stage is not assigned to a role you currently hold.

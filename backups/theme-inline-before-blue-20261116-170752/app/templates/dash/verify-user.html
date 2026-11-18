@@ -1,0 +1,256 @@
+{% extends 'dash/base.html' %}
+{% block content %}
+{% load static %}
+
+        <!-- Content Wrapper -->
+        <div id="content-wrapper" class="d-flex flex-column">
+
+            <!-- Main Content -->
+            <div id="content">
+
+                 <!-- Topbar -->
+                <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow verify-user-topbar">
+                  <h1 class="h3 mb-0 text-gray-800 verify-user-title">Verify User</h1>
+              </nav>
+              <!-- End of Topbar -->
+                <!-- Begin Page Content -->
+                <div class="container-fluid">
+
+                    {% if messages %}
+                    <div class="verify-user-messages mb-3" aria-live="polite">
+                        {% for message in messages %}
+                        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show"
+                             role="alert">
+                            {{ message }}
+                            <button type="button"
+                                    class="close"
+                                    data-dismiss="alert"
+                                    aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <!-- DataTales Example -->
+                    <div class="card shadow mb-4 verify-user-card">
+                        <div class="card-header py-3 verify-user-card-header">
+                            <h6 class="m-0 font-weight-bold text-primary">Registered Users Verification</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive verify-user-table-wrap">
+                                <table class="table table-bordered verify-user-table" id="dataTable" width="100%" cellspacing="0">
+                                    <thead>
+                                        <tr>
+                                          <th>#</th>
+                                          <th>Name</th>
+                                          <th>CNIC</th>
+                                          <th>Wallet</th>
+                                          <th>Verify</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for i in object_list %}
+                                        <tr>
+                                            <td>{{forloop.counter}}</td>
+                                            <td>{{i.get_fullname}}</td>
+                                            <td>{{i.cnic}}</td>
+                                            <td>{{i.wallet}}</td>
+                                            <td>
+                                                {% if i.is_active %}
+                                                    <span class="badge bg-info verify-user-status verified" style="color:white">Verified</span>
+                                                {% else %}
+                                                    <form method="post"
+                                                          action="{% url 'verify-user' %}"
+                                                          class="verify-user-action">
+                                                        {% csrf_token %}
+                                                        <input type="hidden"
+                                                               name="user_id"
+                                                               value="{{ i.pk }}">
+                                                        <button type="submit"
+                                                                class="badge bg-danger verify-user-status unverified">
+                                                            Verify Account
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                      
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+                <!-- /.container-fluid -->
+
+            </div>
+            <!-- End of Main Content -->
+
+            
+<style>
+/* VERIFY USER — GUI POLISH */
+
+.verify-user-topbar {
+    min-height: 68px;
+    border-left: 4px solid #4e73df;
+    border-radius: 0 10px 10px 0;
+    padding-left: 1.25rem;
+}
+
+.verify-user-title {
+    font-weight: 700;
+    letter-spacing: -.3px;
+}
+
+.verify-user-card {
+    border: 1px solid #e8edf4;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 8px 26px rgba(31,45,61,.07) !important;
+}
+
+.verify-user-card-header {
+    padding: 1.1rem 1.25rem !important;
+    background: linear-gradient(135deg,#fff,#f7f9fc);
+    border-bottom: 1px solid #e8edf4;
+}
+
+.verify-user-card-header h6 {
+    color: #344767 !important;
+    font-size: .95rem;
+    font-weight: 700 !important;
+}
+
+.verify-user-card .card-body {
+    padding: 1.25rem;
+}
+
+.verify-user-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e8edf4;
+    border-radius: 10px;
+}
+
+.verify-user-table {
+    min-width: 760px;
+    margin-bottom: 0;
+    border-color: #e8edf4;
+}
+
+.verify-user-table thead th {
+    padding: 1rem .9rem;
+    background: #f5f7fb;
+    color: #46536a;
+    border-bottom: 1px solid #e1e7ef;
+    font-size: .76rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.verify-user-table tbody td {
+    padding: .95rem .9rem;
+    color: #46536a;
+    border-color: #edf0f5;
+    vertical-align: middle;
+}
+
+.verify-user-table tbody tr {
+    transition: background-color .18s ease;
+}
+
+.verify-user-table tbody tr:hover {
+    background: #f8faff;
+}
+
+.verify-user-table tbody td:nth-child(3),
+.verify-user-table tbody td:nth-child(4) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: .84rem;
+}
+
+.verify-user-status {
+    display: inline-block;
+    padding: .48rem .72rem;
+    border-radius: 20px;
+    font-size: .73rem;
+    font-weight: 700;
+    text-decoration: none !important;
+    white-space: nowrap;
+}
+
+.verify-user-status.verified {
+    background-color: #36b9cc !important;
+}
+
+.verify-user-status.unverified {
+    background-color: #e74a3b !important;
+}
+
+.verify-user-status.unverified:hover {
+    filter: brightness(.92);
+}
+
+.verify-user-action {
+    display: inline-block;
+    margin: 0;
+}
+
+.verify-user-action button {
+    border: 0;
+    cursor: pointer;
+}
+
+.verify-user-messages .alert {
+    border-radius: 10px;
+    margin-bottom: .75rem;
+}
+
+.verify-user-status:focus-visible {
+    outline: 3px solid rgba(78,115,223,.3);
+    outline-offset: 3px;
+}
+
+@media (max-width: 767.98px) {
+    .verify-user-topbar {
+        min-height: 58px;
+        padding-left: .85rem;
+    }
+
+    .verify-user-title {
+        font-size: 1.15rem;
+    }
+
+    .verify-user-card .card-body {
+        padding: .8rem;
+    }
+
+    .verify-user-card-header {
+        padding: .9rem 1rem !important;
+    }
+
+    .verify-user-table thead th,
+    .verify-user-table tbody td {
+        padding: .75rem .65rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .verify-user-table tbody tr {
+        transition: none;
+    }
+}
+
+/* END VERIFY USER GUI POLISH */
+</style>
+
+
+{% endblock %}

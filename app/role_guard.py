@@ -3,24 +3,18 @@ from django.shortcuts import redirect
 
 STAFF_GROUPS = {
     "Patwari", "Kanungo", "Tehsildar", "Government Officer",
-    "Land Registrar", "Fard Officer", "Auditor", "Judge",
+    "Land Registrar", "Inspector", "Fard Officer", "Auditor", "Judge",
     "Bank Officer", "FBR Officer",
 }
 CITIZEN_PREFIXES = ("/user/",)
-LANDING = {
-    "Bank Officer": "/bank/mortgages/",
-    "FBR Officer": "/government/tax-analytics/",
-    "Judge": "/government/court-cases/",
-}
-
-
 def home_for(user):
-    names = set(user.groups.values_list("name", flat=True))
-    for group, url in LANDING.items():
-        if group in names:
-            return url
     from app.portal_views import authorized_portal_for_user
-    return "/portal/%s/" % authorized_portal_for_user(user)
+
+    portal = authorized_portal_for_user(user)
+    if not portal or portal == "access-denied":
+        return "/portal/access-denied/"
+
+    return "/portal/%s/" % portal
 
 
 class CitizenOnlyGuard:

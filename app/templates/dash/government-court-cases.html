@@ -7,8 +7,10 @@
     <div class="d-flex align-items-center justify-content-between mb-4">
         <div>
             <h1 class="h3 mb-1 text-gray-800">
-<p><a href="{% url 'government-court-case-create' %}">+ Register Court Case</a></p>
-Court Cases</h1>
+            Court Cases</h1>
+            {% if can_create_cases %}
+            <p><a href="{% url 'government-court-case-create' %}">+ Register Court Case</a></p>
+            {% endif %}
             <p class="text-muted mb-0">
                 Court cases visible within your authorized jurisdiction.
             </p>

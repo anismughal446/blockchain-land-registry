@@ -29,8 +29,8 @@
             <strong>{{ a.name }}</strong>
             <span>{{ a.tax|floatformat:"0g" }} &middot; {{ a.n }} offer{{ a.n|pluralize }}</span>
           </div>
-          <div style="background:#e9efeb;border-radius:6px;height:12px">
-            <div style="width:{{ a.pct }}%;background:#13815c;height:12px;border-radius:6px"></div>
+          <div style="background:#eaf4ff;border-radius:6px;height:12px">
+            <div style="width:{{ a.pct }}%;background:#2878c7;height:12px;border-radius:6px"></div>
           </div>
         </div>
         {% empty %}<p class="text-muted mb-0">No data yet.</p>{% endfor %}

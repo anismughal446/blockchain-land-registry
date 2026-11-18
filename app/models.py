@@ -1,5 +1,5 @@
 from email.policy import default
-from django.db import models
+from django.db import models, transaction
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
@@ -14,8 +14,17 @@ class User(AbstractUser):
     cnic = models.CharField(max_length=13)
     wallet = models.CharField(max_length=125, unique=True)
     private = models.CharField(max_length=125, blank=True, default='')
-    phone = models.IntegerField(null=True, blank=True)
+    phone = models.CharField(max_length=20, null=True, blank=True)
     address = models.TextField(null=True, blank=True)
+    account_type = models.CharField(
+        max_length=10,
+        choices=[
+            ("buyer", "Buyer"),
+            ("seller", "Seller"),
+            ("both", "Both"),
+        ],
+        default="both",
+    )
 
     def get_fullname(self):
         fullname = f'{self.first_name} {self.last_name}'
@@ -1362,8 +1371,10 @@ class GovernmentStaffAssignment(BaseModel):
         ("Tehsildar", "Tehsildar"),
         ("Government Officer", "Government Officer"),
         ("Land Registrar", "Land Registrar"),
+        ("Inspector", "Inspector"),
         ("Fard Officer", "Fard Officer"),
         ("Auditor", "Auditor"),
+        ("Judge", "Judge"),
     )
 
     user = models.ForeignKey(
@@ -1667,6 +1678,99 @@ class TaxAssessment(BaseModel):
         return f"Tax {self.psid} for request {self.request_id}"
 
 
+class TaxAssessmentAuditLog(BaseModel):
+    """Append-only history of tax assessment creation and demo payment events."""
+
+    ACTION_CHOICES = (
+        ("created", "Created"),
+        ("paid", "Paid"),
+    )
+
+    assessment = models.ForeignKey(
+        TaxAssessment,
+        on_delete=models.PROTECT,
+        related_name="audit_logs",
+    )
+    land = models.ForeignKey(
+        Land,
+        on_delete=models.PROTECT,
+        related_name="tax_assessment_audit_logs",
+    )
+    performed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tax_assessment_audit_actions",
+    )
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    reason = models.TextField(blank=True, default="")
+    psid_snapshot = models.CharField(max_length=20)
+
+    previous_paid = models.BooleanField(default=False)
+    new_paid = models.BooleanField(default=False)
+    paid_at_snapshot = models.DateTimeField(null=True, blank=True)
+
+    snapshot_declared_value = models.DecimalField(max_digits=16, decimal_places=2)
+    snapshot_fbr_value = models.DecimalField(max_digits=16, decimal_places=2)
+    snapshot_assessed_value = models.DecimalField(max_digits=16, decimal_places=2)
+    snapshot_stamp_duty = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_cvt = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_seller_advance_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_buyer_advance_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_registration_fee = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_total_seller_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_total_buyer_tax = models.DecimalField(max_digits=14, decimal_places=2)
+    snapshot_undervalued = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self):
+        return f"{self.psid_snapshot} - {self.action}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("TaxAssessmentAuditLog entries are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("TaxAssessmentAuditLog entries cannot be deleted.")
+
+
+class BankOfficerAssignment(BaseModel):
+    """Admin-managed bank affiliation for bank officers."""
+
+    user = models.ForeignKey(
+        "User",
+        on_delete=models.CASCADE,
+        related_name="bank_assignments",
+    )
+    bank_name = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    assigned_by = models.ForeignKey(
+        "User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bank_assignments_created",
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("bank_name", "user__username")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user",),
+                condition=models.Q(is_active=True),
+                name="bank_officer_one_active",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.bank_name}"
+
+
 class Mortgage(BaseModel):
     STATUS = [("active", "Active"), ("released", "Released")]
 
@@ -1696,6 +1800,76 @@ class Mortgage(BaseModel):
         return f"{self.bank_name} on land {self.land_id} ({self.status})"
 
 
+class MortgageAuditLog(BaseModel):
+    """Immutable audit history for bank mortgage and blockchain operations."""
+
+    ACTION_CHOICES = (
+        ("created", "Created"),
+        ("released", "Released"),
+    )
+
+    BLOCKCHAIN_ACTION_CHOICES = (
+        ("freeze", "Freeze"),
+        ("unfreeze", "Unfreeze"),
+    )
+
+    mortgage = models.ForeignKey(
+        Mortgage,
+        on_delete=models.PROTECT,
+        related_name="audit_logs",
+    )
+    land = models.ForeignKey(
+        Land,
+        on_delete=models.PROTECT,
+        related_name="mortgage_audit_logs",
+    )
+    performed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mortgage_audit_actions",
+    )
+
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    reason = models.TextField(blank=True, default="")
+
+    bank_name_snapshot = models.CharField(max_length=100)
+    loan_amount_snapshot = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+    )
+
+    previous_status = models.CharField(max_length=10, blank=True, default="")
+    new_status = models.CharField(max_length=10, blank=True, default="")
+
+    noc_number_snapshot = models.CharField(max_length=40, blank=True, default="")
+    released_at_snapshot = models.DateTimeField(null=True, blank=True)
+
+    blockchain_action = models.CharField(
+        max_length=10,
+        choices=BLOCKCHAIN_ACTION_CHOICES,
+    )
+    # True = successful/already in desired state
+    # False = failed
+    # None = skipped/not applicable
+    blockchain_result = models.BooleanField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self):
+        return f"Mortgage audit {self.mortgage_id} - {self.action}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("MortgageAuditLog entries are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("MortgageAuditLog entries cannot be deleted.")
+
+
 class FbrClearance(BaseModel):
     STATUS = [("clear", "Clear"), ("flagged", "Dues pending")]
 
@@ -1710,14 +1884,114 @@ class FbrClearance(BaseModel):
         return f"FBR {self.status} for land {self.land_id}"
 
 
+
+
+class FbrClearanceAuditLog(BaseModel):
+    """Immutable snapshots of FBR clearance reviews and transfer resets."""
+
+    ACTION_CHOICES = (
+        ("created", "Created"),
+        ("updated", "Updated"),
+        ("reset_after_transfer", "Reset After Transfer"),
+    )
+
+    land = models.ForeignKey(
+        Land,
+        on_delete=models.PROTECT,
+        related_name="fbr_clearance_audit_logs",
+    )
+    performed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="fbr_clearance_audit_actions",
+    )
+
+    action = models.CharField(max_length=30, choices=ACTION_CHOICES)
+    reason = models.TextField(blank=True, default="")
+
+    previous_status = models.CharField(max_length=10, blank=True, default="")
+    new_status = models.CharField(max_length=10, blank=True, default="")
+
+    previous_dues_amount = models.DecimalField(
+        max_digits=16, decimal_places=2, default=0
+    )
+    new_dues_amount = models.DecimalField(
+        max_digits=16, decimal_places=2, default=0
+    )
+
+    previous_remarks = models.CharField(max_length=255, blank=True, default="")
+    new_remarks = models.CharField(max_length=255, blank=True, default="")
+
+    previous_reviewed_by_username = models.CharField(
+        max_length=150, blank=True, default=""
+    )
+    new_reviewed_by_username = models.CharField(
+        max_length=150, blank=True, default=""
+    )
+
+    previous_reviewed_at = models.DateTimeField(null=True, blank=True)
+    new_reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self):
+        return f"FBR audit land {self.land_id} - {self.action}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("FbrClearanceAuditLog entries are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("FbrClearanceAuditLog entries cannot be deleted.")
+
+
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 
 @receiver(post_save, sender=LandTransferHistory)
 def reset_fbr_clearance_after_transfer(sender, instance, created, **kwargs):
-    if created:
-        FbrClearance.objects.filter(land_id=instance.land_id).delete()
+    if not created:
+        return
+
+    with transaction.atomic():
+        clearance = (
+            FbrClearance.objects.select_for_update()
+            .select_related("reviewed_by")
+            .filter(land_id=instance.land_id)
+            .first()
+        )
+
+        if not clearance:
+            return
+
+        FbrClearanceAuditLog.objects.create(
+            land_id=instance.land_id,
+            performed_by=None,
+            action="reset_after_transfer",
+            reason=(
+                "FBR clearance automatically reset after land ownership transfer."
+            ),
+            previous_status=clearance.status,
+            new_status="",
+            previous_dues_amount=clearance.dues_amount,
+            new_dues_amount=0,
+            previous_remarks=clearance.remarks,
+            new_remarks="",
+            previous_reviewed_by_username=(
+                clearance.reviewed_by.username
+                if clearance.reviewed_by_id else ""
+            ),
+            new_reviewed_by_username="",
+            previous_reviewed_at=clearance.reviewed_at,
+            new_reviewed_at=None,
+        )
+
+        clearance.delete()
 
 # ============================================================
 # BLOCKCHAIN / DATABASE RECONCILIATION INCIDENTS

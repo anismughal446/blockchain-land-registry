@@ -10,8 +10,17 @@
     <form method="post" class="form-row">{% csrf_token %}
       <input type="hidden" name="action" value="create">
       <div class="col-md-3 mb-2"><input name="survey_no" class="form-control" placeholder="Survey no (e.g. DEMO-RWP-003)" required></div>
-      <div class="col-md-3 mb-2"><input name="bank_name" class="form-control" placeholder="Bank name" required></div>
-      <div class="col-md-3 mb-2"><input name="loan_amount" type="number" min="1" class="form-control" placeholder="Loan amount (PKR)" required></div>
+      {% if assigned_bank %}
+        <div class="col-md-3 mb-2">
+          <label class="small text-muted mb-1">Assigned bank</label>
+          <div class="form-control bg-light" aria-readonly="true">{{ assigned_bank }}</div>
+        </div>
+      {% else %}
+        <div class="col-md-3 mb-2">
+          <input name="bank_name" class="form-control" placeholder="Bank name (admin only)" required>
+        </div>
+      {% endif %}
+      <div class="col-md-3 mb-2"><input name="loan_amount" type="number" min="1" step="0.01" class="form-control" placeholder="Loan amount (PKR)" required></div>
       <div class="col-md-3 mb-2"><button class="btn btn-primary btn-block">Lock property</button></div>
     </form>
   </div></div>

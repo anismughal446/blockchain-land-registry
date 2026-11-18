@@ -19,6 +19,7 @@ GOVERNMENT_ROLES = (
     "Tehsildar",
     "Government Officer",
     "Land Registrar",
+    "Inspector",
     "Fard Officer",
     "Auditor",
     "Judge",

@@ -2,6 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -26,12 +27,12 @@ def fbr_clearance(request):
 
 
 def _handle(request):
-    land = models.Land.objects.filter(
-        pk=request.POST.get("land_id"), verfy=True).first()
     action = request.POST.get("action")
-    if not land or action not in ("clear", "flag"):
+
+    if action not in ("clear", "flag"):
         messages.error(request, "Invalid request.")
         return
+
     if action == "flag":
         try:
             dues = Decimal(request.POST.get("dues") or "")
@@ -53,17 +54,77 @@ def _handle(request):
             return
     else:
         dues = Decimal("0.00")
-    models.FbrClearance.objects.update_or_create(
-        land=land,
-        defaults={
-            "status": "clear" if action == "clear" else "flagged",
-            "dues_amount": Decimal("0") if action == "clear" else dues,
-            "remarks": (request.POST.get("remarks") or "")[:255],
-            "reviewed_by": request.user,
-            "reviewed_at": timezone.now(),
-        },
-    )
-    if action == "flag" and land.for_sell:
-        land.for_sell = False
-        land.save(update_fields=["for_sell", "updated_at"])
+
+    with transaction.atomic():
+        land = (
+            models.Land.objects.select_for_update()
+            .filter(pk=request.POST.get("land_id"), verfy=True)
+            .first()
+        )
+
+        if not land:
+            messages.error(request, "Invalid request.")
+            return
+
+        clearance = (
+            models.FbrClearance.objects.select_for_update()
+            .select_related("reviewed_by")
+            .filter(land=land)
+            .first()
+        )
+
+        if clearance:
+            audit_action = "updated"
+            previous_status = clearance.status
+            previous_dues = clearance.dues_amount
+            previous_remarks = clearance.remarks
+            previous_reviewer = (
+                clearance.reviewed_by.username
+                if clearance.reviewed_by_id else ""
+            )
+            previous_reviewed_at = clearance.reviewed_at
+        else:
+            audit_action = "created"
+            previous_status = ""
+            previous_dues = Decimal("0.00")
+            previous_remarks = ""
+            previous_reviewer = ""
+            previous_reviewed_at = None
+
+            clearance = models.FbrClearance(land=land)
+
+        clearance.status = "clear" if action == "clear" else "flagged"
+        clearance.dues_amount = (
+            Decimal("0.00") if action == "clear" else dues
+        )
+        clearance.remarks = (request.POST.get("remarks") or "")[:255]
+        clearance.reviewed_by = request.user
+        clearance.reviewed_at = timezone.now()
+        clearance.save()
+
+        models.FbrClearanceAuditLog.objects.create(
+            land=land,
+            performed_by=request.user,
+            action=audit_action,
+            reason=(
+                "FBR Officer recorded clearance."
+                if audit_action == "created"
+                else "FBR Officer updated clearance."
+            ),
+            previous_status=previous_status,
+            new_status=clearance.status,
+            previous_dues_amount=previous_dues,
+            new_dues_amount=clearance.dues_amount,
+            previous_remarks=previous_remarks,
+            new_remarks=clearance.remarks,
+            previous_reviewed_by_username=previous_reviewer,
+            new_reviewed_by_username=request.user.username,
+            previous_reviewed_at=previous_reviewed_at,
+            new_reviewed_at=clearance.reviewed_at,
+        )
+
+        if action == "flag" and land.for_sell:
+            land.for_sell = False
+            land.save(update_fields=["for_sell", "updated_at"])
+
     messages.success(request, "FBR status updated.")

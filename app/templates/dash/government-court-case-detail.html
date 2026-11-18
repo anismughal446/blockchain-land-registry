@@ -7,8 +7,10 @@
     <div class="d-flex align-items-center justify-content-between mb-4">
         <div>
             <h1 class="h3 mb-1 text-gray-800">
-<p><a href="{% url 'government-court-order-create' court_case.pk %}">+ Record Court Order</a></p>
-Court Case Details</h1>
+            Court Case Details</h1>
+            {% if can_manage_orders %}
+            <p><a href="{% url 'government-court-order-create' court_case.pk %}">+ Record Court Order</a></p>
+            {% endif %}
             <p class="text-muted mb-0">
                 Case information, court orders and verification audit history.
             </p>

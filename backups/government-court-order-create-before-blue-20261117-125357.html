@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record Court Order</title>
+<style>
+body{font:16px Arial,sans-serif;background:#f3f6fa;margin:0;color:#172033}
+main{max-width:850px;margin:32px auto;padding:24px;background:white;border-radius:12px}
+h1{margin-top:0}label{display:block;font-weight:600;margin-top:15px}
+input,select,textarea{box-sizing:border-box;width:100%;padding:10px;margin-top:6px;border:1px solid #bcc6d3;border-radius:6px}
+button,a.btn{display:inline-block;margin-top:20px;padding:11px 16px;background:#13815c;color:white;border:0;border-radius:6px;text-decoration:none;cursor:pointer}
+.error{background:#fff1f0;border:1px solid #d33;padding:10px;margin:8px 0}
+.note{background:#fff8e1;padding:12px;border-radius:6px}
+</style></head><body><main>
+<h1>Record Court Order</h1>
+<p><strong>Case:</strong> {{ court_case.case_number }} — {{ court_case.court_name }}</p>
+<p class="note"><strong>Important:</strong> New orders are saved as UNVERIFIED. Recording an order does not prove its authenticity and does not activate transfer restrictions. An authorized officer must verify the official source separately.</p>
+{% for error in errors %}<div class="error">{{ error }}</div>{% endfor %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<label>Order number *</label><input name="order_number" required value="{{ form_data.order_number|default:'' }}">
+<label>Order type *</label><select name="order_type" required><option value="">Select type</option>
+{% for value,label in order_types %}<option value="{{ value }}" {% if form_data.order_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<label>Official source reference *</label><input name="source_reference" required value="{{ form_data.source_reference|default:'' }}">
+<label>Issue date *</label><input type="date" name="issued_date" required value="{{ form_data.issued_date|default:'' }}">
+<label>Effective from</label><input type="date" name="effective_from" value="{{ form_data.effective_from|default:'' }}">
+<label>Effective until</label><input type="date" name="effective_until" value="{{ form_data.effective_until|default:'' }}">
+<label><input style="width:auto" type="checkbox" name="blocks_transfer" {% if form_data.blocks_transfer %}checked{% endif %}> This order purports to restrict property transfer</label>
+<label>Order document (optional)</label><input type="file" name="document">
+<label>Notes</label><textarea name="notes" rows="3">{{ form_data.notes|default:'' }}</textarea>
+<button type="submit">Record as Unverified</button>
+<a class="btn" href="{% url 'government-court-case-detail' court_case.pk %}">Cancel</a>
+</form></main></body></html>

@@ -449,6 +449,35 @@ class FardWorkflowTests(TestCase):
             ).exists()
         )
 
+    def test_fard_issuance_without_transaction_hash_does_not_issue_fard(self):
+        officer = self.create_government_user("Fard Officer")
+        fard_request = self.create_fard_request(status="approved")
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                with patch(
+                    "app.views.generate_fard_pdf",
+                    return_value=BytesIO(b"%PDF-test-document"),
+                ), patch(
+                    "app.views.calculate_document_hash_hex",
+                    return_value="a" * 64,
+                ), patch(
+                    "app.views.register_fard",
+                    return_value={"status": 1},
+                ):
+                    self.client.force_login(officer)
+
+                    self.client.post(
+                        reverse("government-fard-issue"),
+                        {"request_id": fard_request.id},
+                    )
+
+        fard_request.refresh_from_db()
+        self.assertEqual(fard_request.status, "approved")
+        self.assertFalse(
+            models.Fard.objects.filter(request=fard_request).exists()
+        )
+
     # -----------------------------------------------------
     # PUBLIC VERIFICATION TESTS
     # -----------------------------------------------------
@@ -510,6 +539,101 @@ class FardWorkflowTests(TestCase):
         self.assertEqual(
             response.context["verification_status"],
             "invalid",
+        )
+
+    def test_public_verification_detects_tampered_document(self):
+        fard = self.create_issued_fard()
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                fard.document.save(
+                    "tampered-test.pdf",
+                    ContentFile(b"%PDF-original-document"),
+                    save=True,
+                )
+
+                with patch(
+                    "app.views.verify_fard_on_blockchain",
+                    return_value={
+                        "exists": True,
+                        "revoked": False,
+                        "landId": fard.land.id,
+                        "documentHash": "d" * 64,
+                    },
+                ), patch(
+                    "app.views.calculate_document_hash_hex",
+                    return_value="c" * 64,
+                ):
+                    response = self.client.get(
+                        reverse("verify-fard"),
+                        {"fard_no": fard.fard_no},
+                    )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["verification_status"],
+            "document_tampered",
+        )
+
+    def test_public_verification_rejects_missing_blockchain_record(self):
+        fard = self.create_issued_fard()
+
+        with patch(
+            "app.views.verify_fard_on_blockchain",
+            return_value={"exists": False},
+        ):
+            response = self.client.get(
+                reverse("verify-fard"),
+                {"fard_no": fard.fard_no},
+            )
+
+        self.assertEqual(
+            response.context["verification_status"],
+            "blockchain_not_found",
+        )
+
+    def test_public_verification_detects_blockchain_revocation(self):
+        fard = self.create_issued_fard()
+
+        with patch(
+            "app.views.verify_fard_on_blockchain",
+            return_value={
+                "exists": True,
+                "revoked": True,
+                "landId": fard.land.id,
+                "documentHash": "c" * 64,
+            },
+        ):
+            response = self.client.get(
+                reverse("verify-fard"),
+                {"fard_no": fard.fard_no},
+            )
+
+        self.assertEqual(
+            response.context["verification_status"],
+            "revoked",
+        )
+
+    def test_public_verification_detects_blockchain_land_mismatch(self):
+        fard = self.create_issued_fard()
+
+        with patch(
+            "app.views.verify_fard_on_blockchain",
+            return_value={
+                "exists": True,
+                "revoked": False,
+                "landId": fard.land.id + 100,
+                "documentHash": "c" * 64,
+            },
+        ):
+            response = self.client.get(
+                reverse("verify-fard"),
+                {"fard_no": fard.fard_no},
+            )
+
+        self.assertEqual(
+            response.context["verification_status"],
+            "land_mismatch",
         )
 
     # -----------------------------------------------------
@@ -615,6 +739,80 @@ class FardWorkflowTests(TestCase):
 
         fard.refresh_from_db()
         self.assertFalse(fard.is_revoked)
+
+    def test_revocation_without_transaction_hash_does_not_change_local_fard(self):
+        officer = self.create_government_user("Fard Officer")
+        fard = self.create_issued_fard()
+
+        with patch(
+            "app.views.revoke_fard",
+            return_value={"status": 1},
+        ) as revoke_mock:
+            self.client.force_login(officer)
+
+            self.client.post(
+                reverse("government-fard-revoke"),
+                {
+                    "fard_id": fard.id,
+                    "revocation_reason": "Test missing transaction hash",
+                },
+            )
+
+        revoke_mock.assert_called_once_with(fard.fard_no)
+
+        fard.refresh_from_db()
+        self.assertFalse(fard.is_revoked)
+        self.assertEqual(fard.revocation_tx_hash, "")
+        self.assertFalse(
+            models.FardAuditLog.objects.filter(
+                fard=fard,
+                action="revoked",
+            ).exists()
+        )
+
+    def test_fard_cannot_be_revoked_without_reason(self):
+        officer = self.create_government_user("Fard Officer")
+        fard = self.create_issued_fard()
+
+        with patch("app.views.revoke_fard") as revoke_mock:
+            self.client.force_login(officer)
+
+            self.client.post(
+                reverse("government-fard-revoke"),
+                {
+                    "fard_id": fard.id,
+                    "revocation_reason": "   ",
+                },
+            )
+
+            revoke_mock.assert_not_called()
+
+        fard.refresh_from_db()
+        self.assertFalse(fard.is_revoked)
+
+    def test_already_revoked_fard_cannot_be_revoked_again(self):
+        officer = self.create_government_user("Fard Officer")
+        fard = self.create_issued_fard()
+        fard.is_revoked = True
+        fard.revocation_reason = "Previously revoked"
+        fard.save(update_fields=["is_revoked", "revocation_reason"])
+
+        with patch("app.views.revoke_fard") as revoke_mock:
+            self.client.force_login(officer)
+
+            self.client.post(
+                reverse("government-fard-revoke"),
+                {
+                    "fard_id": fard.id,
+                    "revocation_reason": "Second revocation attempt",
+                },
+            )
+
+            revoke_mock.assert_not_called()
+
+        fard.refresh_from_db()
+        self.assertTrue(fard.is_revoked)
+        self.assertEqual(fard.revocation_reason, "Previously revoked")
 
     # -----------------------------------------------------
     # JURISDICTION AND AUDIT TESTS

@@ -7,25 +7,61 @@ from app.government_access import area_ids_for_user
 
 
 class SignUpForm(UserCreationForm):
+    first_name = forms.CharField(required=True, max_length=150, label='First Name')
+    last_name = forms.CharField(required=True, max_length=150, label='Last Name')
+    email = forms.EmailField(required=True, label='Email Address')
+    phone = forms.CharField(required=True, max_length=20, label='Mobile Number')
 
     class Meta:
         model = User
         fields = (
-            'username',
             'first_name',
             'last_name',
-            'wallet',
+            'username',
+            'email',
+            'phone',
+            'account_type',
             'cnic',
+            'wallet',
             'password1',
             'password2',
         )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields['account_type'].label = 'Account Type'
+        self.fields['account_type'].help_text = (
+            'Choose Buyer, Seller, or Both. You can change this later.'
+        )
+        self.fields['cnic'].label = 'CNIC'
+        self.fields['wallet'].label = 'MetaMask Wallet'
+        self.fields['password1'].label = 'Password'
+        self.fields['password2'].label = 'Confirm Password'
 
     def clean(self):
         cleaned_data = super().clean()
 
         username = cleaned_data.get('username')
+        email = cleaned_data.get('email')
+        phone = cleaned_data.get('phone')
         cnic = cleaned_data.get('cnic')
         wallet = cleaned_data.get('wallet')
+
+        if email:
+            email = email.strip().lower()
+            cleaned_data['email'] = email
+            if User.objects.filter(email__iexact=email).exists():
+                self.add_error(
+                    'email',
+                    'An account with this email address already exists.'
+                )
+
+        if phone and not re.fullmatch(r'(?:03[0-9]{9}|\+923[0-9]{9})', phone):
+            self.add_error(
+                'phone',
+                'Enter a valid Pakistani mobile number: 03XXXXXXXXX or +923XXXXXXXXX.'
+            )
 
         if username and len(username) < 5:
             self.add_error(
