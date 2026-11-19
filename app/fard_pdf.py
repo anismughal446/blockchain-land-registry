@@ -271,6 +271,33 @@ def generate_fard_pdf(fard):
         "Verify authenticity using the Fard verification portal."
     )
 
+    # ---------------------------------------------------------
+    # QR CODE (verification link; the hash cannot be inside the PDF
+    # because it is computed from the finished PDF)
+    # ---------------------------------------------------------
+
+    from urllib.parse import quote
+    from django.conf import settings
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.barcode import qr
+    from reportlab.graphics.shapes import Drawing
+
+    base = getattr(settings, "SITE_BASE_URL", "http://127.0.0.1:8000")
+    verify_url = "%s/fard/verify/?fard_no=%s" % (
+        base.rstrip("/"), quote(fard.fard_no)
+    )
+    widget = qr.QrCodeWidget(verify_url)
+    x1, y1, x2, y2 = widget.getBounds()
+    size = 28 * mm
+    drawing = Drawing(
+        size, size,
+        transform=[size / (x2 - x1), 0, 0, size / (y2 - y1), 0, 0],
+    )
+    drawing.add(widget)
+    renderPDF.draw(drawing, pdf, width - 45 * mm, 28 * mm)
+    pdf.setFont("Helvetica", 6)
+    pdf.drawCentredString(width - 31 * mm, 25 * mm, "Scan to verify")
+
     pdf.showPage()
     pdf.save()
 
