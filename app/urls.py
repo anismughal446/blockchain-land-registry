@@ -3,6 +3,7 @@ from app.monitoring_views import SystemMonitoringDashboard, system_metrics_api
 from app.tax_views import UserTaxAssessments, pay_tax_assessment
 from app.title_views import land_chain_of_title
 from app.fbr_views import fbr_clearance
+from app.cert_views import my_certificates, certificate_pdf, certificate_verify
 from app.inheritance_views import inheritance_calculator
 from app.nadra_mock import nadra_mock_verify
 from app.bank_views import bank_mortgages
@@ -147,6 +148,9 @@ urlpatterns = [
     path('user/nadra-mock-verify/', nadra_mock_verify, name='nadra-mock-verify'),
     path('user/inheritance/', inheritance_calculator, name='inheritance'),
     path('fbr/clearance/', fbr_clearance, name='fbr-clearance'),
+    path('user/clearance-certificates/', my_certificates, name='clearance-certificates'),
+    path('user/clearance-certificate/<int:land_id>/pdf/', certificate_pdf, name='clearance-certificate-pdf'),
+    path('fbr/certificate/verify/', certificate_verify, name='clearance-certificate-verify'),
     path('a/', ind),
     
     path(

@@ -1,10 +1,11 @@
 from django.test import override_settings
 
 from app.fard_pdf import generate_fard_pdf
-from app.test_fard import FardWorkflowTests
+import app.test_fard as _tf
+FardWorkflowTests = _tf.FardWorkflowTests
 
 
-class FardPdfQrTests(FardWorkflowTests):
+class FardPdfQrTests(_tf.FardWorkflowTests):
     """Real PDF generation (no mocks); reuses FardWorkflowTests helpers."""
 
     def test_real_pdf_is_generated_with_qr(self):
