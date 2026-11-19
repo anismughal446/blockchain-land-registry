@@ -49,3 +49,8 @@ data/administrative/
 *.backup*
 *.before-*
 db.sqlite3.backup*
+
+
+# Local project backups — preserve locally, never add to Git
+/backups/
+*-backup-*/
