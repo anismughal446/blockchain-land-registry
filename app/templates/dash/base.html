@@ -209,6 +209,14 @@
                     <span>Property Clearance</span>
                 </a>
             </li>
+            {% if is_fbr_officer or is_auditor %}
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'fraud-alerts' %}">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span>Fraud Alerts</span>
+                </a>
+            </li>
+            {% endif %}
             {% endif %}
             {% if is_judge %}
             <li class="nav-item">

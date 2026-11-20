@@ -3,6 +3,7 @@ from app.monitoring_views import SystemMonitoringDashboard, system_metrics_api
 from app.tax_views import UserTaxAssessments, pay_tax_assessment
 from app.title_views import land_chain_of_title
 from app.fbr_views import fbr_clearance
+from app.fraud_views import fraud_alerts
 from app.cert_views import my_certificates, certificate_pdf, certificate_verify
 from app.inheritance_views import inheritance_calculator
 from app.nadra_mock import nadra_mock_verify
@@ -157,6 +158,7 @@ urlpatterns = [
     path('user/clearance-certificate/<int:land_id>/pdf/', certificate_pdf, name='clearance-certificate-pdf'),
     path('fbr/certificate/verify/', certificate_verify, name='clearance-certificate-verify'),
     path('government/official-land-record/add/', GovernmentOfficialLandRecordCreate.as_view(), name='government-official-land-record-create'),
+    path('government/fraud-alerts/', fraud_alerts, name='fraud-alerts'),
     path('a/', ind),
     
     path(
