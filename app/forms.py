@@ -299,3 +299,187 @@ class GovernmentLandParcelForm(forms.ModelForm):
                 )
 
         self.fields["application_land"].required = False
+
+
+class OfficialLandRecordForm(forms.ModelForm):
+    """
+    Government form for registering an official land record.
+
+    Jurisdiction is derived from the confirmed GovernmentWorkflowCase.
+    It is never accepted from user-submitted form data.
+    """
+
+    source_reference = forms.CharField(
+        max_length=255,
+        required=True,
+        label="Official Source Reference",
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Official register, file, or source reference",
+        }),
+    )
+
+    reason = forms.CharField(
+        required=True,
+        label="Registration Reason / Audit Note",
+        widget=forms.Textarea(attrs={
+            "class": "form-control",
+            "rows": 4,
+            "placeholder": "Explain the official basis for registering this record.",
+        }),
+    )
+
+    class Meta:
+        model = models.OfficialLandRecord
+        fields = (
+            "land",
+            "official_record_no",
+            "khasra_no",
+            "khata_no",
+            "khatoni_no",
+            "mouza",
+            "tehsil",
+            "district",
+            "province",
+            "land_type",
+            "source_reference",
+            "evidence_document",
+            "remarks",
+        )
+
+        widgets = {
+            "land": forms.Select(attrs={"class": "form-control"}),
+            "official_record_no": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Official land record number",
+            }),
+            "khasra_no": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Khasra number",
+            }),
+            "khata_no": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Khata number",
+            }),
+            "khatoni_no": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Khatoni number",
+            }),
+            "mouza": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Mouza / revenue estate",
+            }),
+            "tehsil": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Tehsil",
+            }),
+            "district": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "District",
+            }),
+            "province": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Province",
+            }),
+            "land_type": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Residential, agricultural, commercial, etc.",
+            }),
+            "evidence_document": forms.ClearableFileInput(attrs={
+                "class": "form-control",
+            }),
+            "remarks": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 4,
+                "placeholder": "Additional official remarks",
+            }),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Fail closed: no user means no eligible land applications.
+        if user is None or not getattr(user, "is_authenticated", False):
+            self.fields["land"].queryset = Land.objects.none()
+            return
+
+        eligible_land = (
+            Land.objects.filter(
+                government_workflow__administrative_area_confirmed=True,
+                government_workflow__administrative_area__is_active=True,
+                official_record__isnull=True,
+            )
+            .select_related(
+                "user",
+                "government_workflow",
+                "government_workflow__administrative_area",
+            )
+            .order_by("pk")
+        )
+
+        if user.is_superuser:
+            self.fields["land"].queryset = eligible_land
+            return
+
+        allowed_area_ids = area_ids_for_user(
+            user,
+            roles=("Government Officer", "Land Registrar"),
+        )
+
+        if not allowed_area_ids:
+            self.fields["land"].queryset = Land.objects.none()
+            return
+
+        self.fields["land"].queryset = eligible_land.filter(
+            government_workflow__administrative_area_id__in=allowed_area_ids,
+        )
+
+    def clean_land(self):
+        land = self.cleaned_data.get("land")
+
+        if land is None:
+            return land
+
+        try:
+            workflow = land.government_workflow
+        except models.GovernmentWorkflowCase.DoesNotExist:
+            raise forms.ValidationError(
+                "This land has no government workflow."
+            )
+
+        if (
+            not workflow.administrative_area_confirmed
+            or workflow.administrative_area_id is None
+            or not workflow.administrative_area.is_active
+        ):
+            raise forms.ValidationError(
+                "The land application must have a confirmed, active "
+                "government jurisdiction."
+            )
+
+        if models.OfficialLandRecord.objects.filter(land=land).exists():
+            raise forms.ValidationError(
+                "An official land record already exists for this land."
+            )
+
+        return land
+
+    def clean_source_reference(self):
+        value = self.cleaned_data.get("source_reference", "").strip()
+
+        if not value:
+            raise forms.ValidationError(
+                "An official source reference is required."
+            )
+
+        return value
+
+    def clean_reason(self):
+        value = self.cleaned_data.get("reason", "").strip()
+
+        if len(value) < 10:
+            raise forms.ValidationError(
+                "Please provide an audit reason of at least 10 characters."
+            )
+
+        return value

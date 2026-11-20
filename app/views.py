@@ -1,4 +1,4 @@
-from .forms import GovernmentLandParcelForm
+from .forms import GovernmentLandParcelForm, OfficialLandRecordForm
 import json
 import random
 import os
@@ -3327,6 +3327,150 @@ class GovernmentLandRecordList(LoginRequiredMixin, UserPassesTestMixin, ListView
                 "Auditor",
             ),
         )
+
+
+class GovernmentOfficialLandRecordCreate(
+    LoginRequiredMixin,
+    UserPassesTestMixin,
+    CreateView
+):
+    model = models.OfficialLandRecord
+    form_class = OfficialLandRecordForm
+    template_name = "dash/official-land-record-form.html"
+    success_url = reverse_lazy("government-land-records")
+
+    MANAGE_ROLES = (
+        "Government Officer",
+        "Land Registrar",
+    )
+
+    def test_func(self):
+        return user_has_government_role(
+            self.request.user,
+            *self.MANAGE_ROLES,
+        )
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        land_id = form.cleaned_data["land"].pk
+        reason = form.cleaned_data["reason"]
+        source_reference = form.cleaned_data["source_reference"]
+        evidence = form.cleaned_data.get("evidence_document")
+
+        evidence_sha256 = ""
+
+        if evidence:
+            digest = hashlib.sha256()
+            for chunk in evidence.chunks():
+                digest.update(chunk)
+            evidence_sha256 = digest.hexdigest()
+
+        try:
+            with transaction.atomic():
+                # Lock the citizen land application first.
+                land = (
+                    models.Land.objects
+                    .select_for_update()
+                    .get(pk=land_id)
+                )
+
+                # Lock and re-read the workflow; never trust submitted area.
+                workflow = (
+                    models.GovernmentWorkflowCase.objects
+                    .select_for_update()
+                    .get(land_id=land.pk)
+                )
+
+                if (
+                    not workflow.administrative_area_confirmed
+                    or workflow.administrative_area_id is None
+                ):
+                    form.add_error(
+                        "land",
+                        "The government jurisdiction has not been confirmed.",
+                    )
+                    return self.form_invalid(form)
+
+                area = (
+                    models.AdministrativeArea.objects
+                    .select_for_update()
+                    .get(pk=workflow.administrative_area_id)
+                )
+
+                if not area.is_active:
+                    form.add_error(
+                        "land",
+                        "The confirmed administrative area is inactive.",
+                    )
+                    return self.form_invalid(form)
+
+                if not has_area_access(
+                    self.request.user,
+                    area.pk,
+                    roles=self.MANAGE_ROLES,
+                ):
+                    form.add_error(
+                        "land",
+                        "You are not authorized to register records in this jurisdiction.",
+                    )
+                    return self.form_invalid(form)
+
+                # Recheck the one-to-one relationship while holding the
+                # land row lock.
+                if models.OfficialLandRecord.objects.filter(
+                    land_id=land.pk
+                ).exists():
+                    form.add_error(
+                        "land",
+                        "An official land record already exists for this land.",
+                    )
+                    return self.form_invalid(form)
+
+                # These fields are assigned only by the server.
+                form.instance.land = land
+                form.instance.administrative_area = area
+                form.instance.status = "active"
+                form.instance.government_verified = False
+                form.instance.verification_date = None
+
+                self.object = form.save()
+
+                models.OfficialLandRecordAuditLog.objects.create(
+                    record=self.object,
+                    action="created",
+                    performed_by=self.request.user,
+                    reason=reason,
+                    source_reference=source_reference,
+                    evidence_sha256=evidence_sha256,
+                    previous_status="",
+                    new_status="active",
+                )
+
+        except models.GovernmentWorkflowCase.DoesNotExist:
+            form.add_error(
+                "land",
+                "The selected land has no government workflow.",
+            )
+            return self.form_invalid(form)
+
+        except IntegrityError:
+            form.add_error(
+                None,
+                "The record could not be registered because a duplicate "
+                "land or official record number was detected.",
+            )
+            return self.form_invalid(form)
+
+        messages.success(
+            self.request,
+            "Official land record registered successfully. "
+            "Government verification is still pending.",
+        )
+        return redirect(self.get_success_url())
 
 
 class GovernmentLandRecordDetail(
