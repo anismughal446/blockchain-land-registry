@@ -86,6 +86,11 @@ urlpatterns = [
         name='government-land-record-detail'
     ),
     path(
+        'government/land-record/<int:pk>/action/',
+        government_official_land_record_action,
+        name='government-official-land-record-action'
+    ),
+    path(
         'government/land-parcels/',
         GovernmentLandParcelList.as_view(),
         name='government-land-parcels'

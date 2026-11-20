@@ -3304,6 +3304,20 @@ class GovernmentLandRecordList(LoginRequiredMixin, UserPassesTestMixin, ListView
             "Auditor",
         )
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        context["is_government_officer"] = user_has_government_role(
+            self.request.user,
+            "Government Officer",
+        )
+        context["is_land_registrar"] = user_has_government_role(
+            self.request.user,
+            "Land Registrar",
+        )
+
+        return context
+
     def get_queryset(self):
         queryset = (
             models.OfficialLandRecord.objects
@@ -3519,6 +3533,32 @@ class GovernmentLandRecordDetail(
             ),
         )
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        record = self.object
+
+        can_manage = (
+            self.request.user.is_superuser
+            or user_has_government_role(
+                self.request.user,
+                "Government Officer",
+                "Land Registrar",
+            )
+        )
+
+        if can_manage and not self.request.user.is_superuser:
+            can_manage = has_area_access(
+                self.request.user,
+                record.administrative_area_id,
+                roles=("Government Officer", "Land Registrar"),
+            )
+
+        context["can_manage_record"] = can_manage
+        context["audit_logs"] = (
+            record.audit_logs.select_related("performed_by").all()
+        )
+        return context
+
 
 # =========================================================
 # =========================================================
@@ -3642,6 +3682,86 @@ class GovernmentLandParcelDetail(
 # =========================================================
 # GOVERNMENT LAND PARCEL STATUS ACTIONS
 # =========================================================
+
+@login_required
+def government_official_land_record_action(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    allowed_roles = ("Government Officer", "Land Registrar")
+    if not request.user.is_superuser and not user_has_government_role(
+        request.user, *allowed_roles
+    ):
+        return HttpResponse("Forbidden", status=403)
+
+    action = (request.POST.get("action") or "").strip().lower()
+    reason = (request.POST.get("reason") or "").strip()
+
+    if action != "verify":
+        messages.error(request, "Invalid official land record action.")
+        return redirect("government-land-record-detail", pk=pk)
+
+    if len(reason) < 10 or len(reason) > 1000:
+        messages.error(
+            request,
+            "Please provide a verification reason between 10 and 1000 characters.",
+        )
+        return redirect("government-land-record-detail", pk=pk)
+
+    with transaction.atomic():
+        record = get_object_or_404(
+            models.OfficialLandRecord.objects.select_for_update(),
+            pk=pk,
+        )
+
+        if not has_area_access(
+            request.user,
+            record.administrative_area_id,
+            roles=allowed_roles,
+        ):
+            return HttpResponse("Forbidden", status=403)
+
+        if not record.administrative_area_id or not models.AdministrativeArea.objects.filter(
+            pk=record.administrative_area_id,
+            is_active=True,
+        ).exists():
+            messages.error(
+                request,
+                "Verification is not allowed because the administrative area is inactive or unavailable.",
+            )
+            return redirect("government-land-record-detail", pk=pk)
+
+        if record.government_verified:
+            messages.warning(request, "This official land record is already verified.")
+            return redirect("government-land-record-detail", pk=pk)
+
+        if record.status != "active":
+            messages.error(
+                request,
+                "Only an active official land record can be verified.",
+            )
+            return redirect("government-land-record-detail", pk=pk)
+
+        record.government_verified = True
+        record.verification_date = timezone.now()
+        record.save(update_fields=["government_verified", "verification_date"])
+
+        models.OfficialLandRecordAuditLog.objects.create(
+            record=record,
+            action="verified",
+            performed_by=request.user,
+            reason=reason,
+            previous_status=record.status,
+            new_status=record.status,
+            source_reference=record.source_reference,
+        )
+
+    messages.success(
+        request,
+        "Official land record verified successfully. The action has been recorded in the audit history.",
+    )
+    return redirect("government-land-record-detail", pk=pk)
+
 
 @login_required
 def government_land_parcel_action(request, pk):

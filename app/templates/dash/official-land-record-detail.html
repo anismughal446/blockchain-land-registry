@@ -306,6 +306,113 @@
     </div>
 
 
+    <!-- Verification Action -->
+
+    {% if can_manage_record and record.status == "active" and not record.government_verified %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Verify Official Record
+            </h6>
+        </div>
+
+        <div class="card-body">
+            <p>
+                Confirm that the official record has been checked against the
+                relevant government source before verification.
+            </p>
+
+            <form
+                method="post"
+                action="{% url 'government-official-land-record-action' record.pk %}"
+            >
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify">
+
+                <div class="form-group">
+                    <label for="verification-reason">
+                        Verification Reason
+                    </label>
+                    <textarea
+                        class="form-control"
+                        id="verification-reason"
+                        name="reason"
+                        rows="3"
+                        minlength="10"
+                        maxlength="1000"
+                        required
+                    ></textarea>
+                    <small class="form-text text-muted">
+                        Enter 10 to 1000 characters explaining the verification.
+                    </small>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-check"></i>
+                    Verify Official Record
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+
+    <!-- Audit History -->
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Official Record Audit History
+            </h6>
+        </div>
+
+        <div class="card-body">
+            {% if audit_logs %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm">
+                        <thead>
+                            <tr>
+                                <th>Date / Time</th>
+                                <th>Action</th>
+                                <th>Officer</th>
+                                <th>Reason</th>
+                                <th>Status</th>
+                                <th>Source Reference</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in audit_logs %}
+                            <tr>
+                                <td>{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+                                <td>{{ log.get_action_display }}</td>
+                                <td>
+                                    {% if log.performed_by %}
+                                        {{ log.performed_by.get_username }}
+                                    {% else %}
+                                        System / unavailable
+                                    {% endif %}
+                                </td>
+                                <td>{{ log.reason|linebreaksbr }}</td>
+                                <td>
+                                    {{ log.previous_status|default:"—" }}
+                                    &rarr;
+                                    {{ log.new_status|default:"—" }}
+                                </td>
+                                <td>{{ log.source_reference|default:"—" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted mb-0">
+                    No audit history is available for this record.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+
+
     <!-- Remarks -->
 
     <div class="card shadow mb-4">
