@@ -83,6 +83,7 @@ from .fard_blockchain import (
     calculate_document_hash_hex,
     register_fard,
     revoke_fard,
+    recover_fard_revocation,
 )
 
 from .fard_pdf import generate_fard_pdf
@@ -914,6 +915,34 @@ def prepare_land_transfer(request):
 
         land = land_request.land
 
+        official_record = models.OfficialLandRecord.objects.filter(
+            land_id=land.pk
+        ).first()
+
+        if official_record and official_record.status != "active":
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Transfer is blocked because the linked official "
+                        "land record is not active."
+                    ),
+                },
+                status=403,
+            )
+
+        if official_record and not official_record.government_verified:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Transfer is blocked because the linked official "
+                        "land record has not been government-verified."
+                    ),
+                },
+                status=403,
+            )
+
         restriction = _active_transfer_restriction_for_land(land)
         if restriction:
             logger.warning(
@@ -1085,6 +1114,24 @@ def _final_transfer_compliance_error(land_request, land):
             active_restriction.court_case.case_number,
             active_restriction.order_number,
         )
+
+    # This helper is called inside the finalization transaction.
+    # Keep the official record locked until ownership and status commit.
+    official_record = models.OfficialLandRecord.objects.select_for_update().filter(
+        land_id=land.pk
+    ).first()
+
+    if official_record:
+        if official_record.status != "active":
+            return (
+                "The linked official land record is no longer active "
+                "(current status: {})."
+            ).format(official_record.status)
+
+        if not official_record.government_verified:
+            return (
+                "The linked official land record is not government-verified."
+            )
 
     return None
 
@@ -1753,6 +1800,46 @@ def verify_land_transfer(request):
                     status=409,
                 )
 
+            official_record = models.OfficialLandRecord.objects.select_for_update().filter(
+                land_id=locked_land.pk
+            ).first()
+
+            if official_record and (
+                official_record.status != "active"
+                or not official_record.government_verified
+            ):
+                failure_reason = (
+                    "The linked official land record became ineligible "
+                    "before Django ownership finalization."
+                )
+                _record_blockchain_reconciliation_incident(
+                    land_request=locked_request,
+                    land=locked_land,
+                    previous_owner=request.user,
+                    intended_new_owner=locked_request.sender,
+                    transaction_hash=tx_hash,
+                    contract_address=contract_address,
+                    chain_id=actual_chain_id,
+                    block_number=receipt["blockNumber"],
+                    block_hash=receipt_block_hash,
+                    previous_owner_wallet=seller_wallet,
+                    intended_new_owner_wallet=buyer_wallet,
+                    reason_type="compliance",
+                    failure_reason=failure_reason,
+                )
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": (
+                            "The official land record is no longer eligible "
+                            "for transfer. The blockchain transaction may "
+                            "already have executed. Do not retry; authorized "
+                            "manual reconciliation is required."
+                        ),
+                    },
+                    status=409,
+                )
+
             previous_owner_id = locked_land.user_id
             new_owner_id = locked_request.sender_id
 
@@ -1773,6 +1860,25 @@ def verify_land_transfer(request):
                     'updated_at'
                 ]
             )
+
+            if official_record:
+                previous_status = official_record.status
+                official_record.status = "transferred"
+                official_record.save(update_fields=["status", "updated_at"])
+
+                models.OfficialLandRecordAuditLog.objects.create(
+                    record=official_record,
+                    action="status_changed",
+                    performed_by=request.user,
+                    reason=(
+                        "Official record automatically marked transferred "
+                        "after verified blockchain ownership transfer. "
+                        "Transaction: {}"
+                    ).format(tx_hash),
+                    previous_status=previous_status,
+                    new_status="transferred",
+                    source_reference=official_record.source_reference,
+                )
 
             locked_request.inspector_approval = True
             locked_request.transfer_tx_hash = tx_hash
@@ -3697,14 +3803,15 @@ def government_official_land_record_action(request, pk):
     action = (request.POST.get("action") or "").strip().lower()
     reason = (request.POST.get("reason") or "").strip()
 
-    if action != "verify":
+    valid_actions = {"verify", "block", "dispute", "activate"}
+    if action not in valid_actions:
         messages.error(request, "Invalid official land record action.")
         return redirect("government-land-record-detail", pk=pk)
 
     if len(reason) < 10 or len(reason) > 1000:
         messages.error(
             request,
-            "Please provide a verification reason between 10 and 1000 characters.",
+            "Please provide a reason between 10 and 1000 characters.",
         )
         return redirect("government-land-record-detail", pk=pk)
 
@@ -3727,39 +3834,90 @@ def government_official_land_record_action(request, pk):
         ).exists():
             messages.error(
                 request,
-                "Verification is not allowed because the administrative area is inactive or unavailable.",
+                "This action is not allowed because the administrative area is inactive or unavailable.",
             )
             return redirect("government-land-record-detail", pk=pk)
 
-        if record.government_verified:
-            messages.warning(request, "This official land record is already verified.")
-            return redirect("government-land-record-detail", pk=pk)
+        if action == "verify":
+            if record.status != "active":
+                messages.error(
+                    request,
+                    "Only an active official land record can be verified.",
+                )
+                return redirect("government-land-record-detail", pk=pk)
 
-        if record.status != "active":
-            messages.error(
-                request,
-                "Only an active official land record can be verified.",
+            if record.government_verified:
+                messages.warning(
+                    request,
+                    "This official land record is already verified.",
+                )
+                return redirect("government-land-record-detail", pk=pk)
+
+            record.government_verified = True
+            record.verification_date = timezone.now()
+            record.save(
+                update_fields=["government_verified", "verification_date"]
             )
-            return redirect("government-land-record-detail", pk=pk)
 
-        record.government_verified = True
-        record.verification_date = timezone.now()
-        record.save(update_fields=["government_verified", "verification_date"])
+            models.OfficialLandRecordAuditLog.objects.create(
+                record=record,
+                action="verified",
+                performed_by=request.user,
+                reason=reason,
+                previous_status=record.status,
+                new_status=record.status,
+                source_reference=record.source_reference,
+            )
 
-        models.OfficialLandRecordAuditLog.objects.create(
-            record=record,
-            action="verified",
-            performed_by=request.user,
-            reason=reason,
-            previous_status=record.status,
-            new_status=record.status,
-            source_reference=record.source_reference,
-        )
+            success_message = (
+                "Official land record verified successfully. "
+                "The action has been recorded in the audit history."
+            )
 
-    messages.success(
-        request,
-        "Official land record verified successfully. The action has been recorded in the audit history.",
-    )
+        else:
+            allowed_transitions = {
+                "block": {
+                    "active": "blocked",
+                },
+                "dispute": {
+                    "active": "disputed",
+                    "blocked": "disputed",
+                },
+                "activate": {
+                    "blocked": "active",
+                    "disputed": "active",
+                },
+            }
+
+            new_status = allowed_transitions[action].get(record.status)
+
+            if not new_status:
+                messages.error(
+                    request,
+                    "This status transition is not permitted. Transferred records cannot be changed manually.",
+                )
+                return redirect("government-land-record-detail", pk=pk)
+
+            previous_status = record.status
+            record.status = new_status
+            record.save(update_fields=["status", "updated_at"])
+
+            models.OfficialLandRecordAuditLog.objects.create(
+                record=record,
+                action="status_changed",
+                performed_by=request.user,
+                reason=reason,
+                previous_status=previous_status,
+                new_status=new_status,
+                source_reference=record.source_reference,
+            )
+
+            success_message = (
+                "Official land record status changed from {} to {}. "
+                "The action has been recorded in the audit history."
+            ).format(previous_status, new_status)
+
+    messages.success(request, success_message)
     return redirect("government-land-record-detail", pk=pk)
 
 
@@ -4247,6 +4405,148 @@ def government_issue_fard(request):
                 )
                 return redirect(reverse("government-fard-requests"))
 
+            # Revalidate ownership and government records immediately
+            # before issuing a government Fard.
+            land = fard_request.land
+            applicant = fard_request.applicant
+
+            if land.user_id != applicant.pk:
+                raise ValueError(
+                    "Fard issuance denied: the applicant is no longer "
+                    "the application land owner."
+                )
+
+            official_record = (
+                models.OfficialLandRecord.objects
+                .select_for_update()
+                .filter(land_id=land.pk)
+                .first()
+            )
+
+            if (
+                official_record is None
+                or official_record.status != "active"
+                or not official_record.government_verified
+            ):
+                raise ValueError(
+                    "Fard issuance denied: an active, government-verified "
+                    "official land record is required."
+                )
+
+            parcel = (
+                models.GovernmentLandParcel.objects
+                .select_for_update()
+                .filter(application_land_id=land.pk)
+                .first()
+            )
+
+            if parcel is not None:
+                if (
+                    parcel.status != "active"
+                    or not parcel.government_verified
+                ):
+                    raise ValueError(
+                        "Fard issuance denied: the linked government "
+                        "parcel must be active and government-verified."
+                    )
+
+                if (
+                    parcel.administrative_area_id
+                    != official_record.administrative_area_id
+                ):
+                    raise ValueError(
+                        "Fard issuance denied: the parcel jurisdiction "
+                        "does not match the official land record."
+                    )
+
+                # Keep parcel identifiers consistent with the verified
+                # official record at the point of Fard issuance.
+                parcel_fields = (
+                    ("Khasra number", parcel.khasra_no, official_record.khasra_no),
+                    ("Khata number", parcel.khata_no, official_record.khata_no),
+                    ("Khatoni number", parcel.khatoni_no, official_record.khatoni_no),
+                    ("Land type", parcel.land_type, official_record.land_type),
+                )
+
+                for label, parcel_value, record_value in parcel_fields:
+                    if (
+                        str(parcel_value).strip().casefold()
+                        != str(record_value).strip().casefold()
+                    ):
+                        raise ValueError(
+                            "Fard issuance denied: parcel {} does not "
+                            "match the official land record.".format(label)
+                        )
+
+                today = timezone.localdate()
+
+                ownership_records = list(
+                    models.GovernmentParcelOwnership.objects
+                    .select_for_update()
+                    .filter(
+                        parcel_id=parcel.pk,
+                        is_current=True,
+                        government_verified=True,
+                    )
+                    .filter(
+                        Q(valid_from__isnull=True)
+                        | Q(valid_from__lte=today)
+                    )
+                    .filter(
+                        Q(valid_until__isnull=True)
+                        | Q(valid_until__gte=today)
+                    )
+                )
+
+                applicant_cnic = (
+                    str(applicant.cnic or "").strip().replace("-", "")
+                )
+
+                applicant_is_verified_owner = False
+
+                for ownership in ownership_records:
+                    if ownership.user_id == applicant.pk:
+                        recorded_cnic = (
+                            str(ownership.owner_cnic or "")
+                            .strip()
+                            .replace("-", "")
+                        )
+
+                        if (
+                            recorded_cnic
+                            and applicant_cnic
+                            and recorded_cnic != applicant_cnic
+                        ):
+                            continue
+
+                        applicant_is_verified_owner = True
+                        break
+
+                    # A record linked to a different account must never
+                    # be reassigned by a matching CNIC alone.
+                    if ownership.user_id is not None:
+                        continue
+
+                    recorded_cnic = (
+                        str(ownership.owner_cnic or "")
+                        .strip()
+                        .replace("-", "")
+                    )
+
+                    if (
+                        applicant_cnic
+                        and recorded_cnic
+                        and recorded_cnic == applicant_cnic
+                    ):
+                        applicant_is_verified_owner = True
+                        break
+
+                if not applicant_is_verified_owner:
+                    raise ValueError(
+                        "Fard issuance denied: no current, government-verified "
+                        "ownership record matches the applicant."
+                    )
+
             # Generate a unique Fard number.
             fard_no = (
                 f"FARD-ISSUED-"
@@ -4424,6 +4724,19 @@ def verify_fard(request):
                 or not fard.is_verified
             ):
                 verification_status = "invalid"
+
+            elif fard.is_revoked:
+                # Local revocation must be authoritative even if the
+                # blockchain is temporarily unavailable.
+                verification_status = "revoked"
+
+            elif (
+                fard.valid_until is not None
+                and timezone.now() >= fard.valid_until
+            ):
+                # An expired Fard must never be reported as valid.
+                verification_status = "expired"
+
             else:
                 try:
                     # Read-only blockchain verification
@@ -4593,37 +4906,48 @@ def government_revoke_fard(request):
         )
 
     try:
-        # Blockchain is updated first. If this fails, local DB remains unchanged.
-        blockchain_result = revoke_fard(fard.fard_no)
+        transaction_hash = ""
 
-        if blockchain_result.get("status") != 1:
-            raise RuntimeError("Blockchain revocation transaction failed.")
+        # First attempt the normal blockchain revocation.
+        try:
+            blockchain_result = revoke_fard(fard.fard_no)
 
-        transaction_hash = blockchain_result.get("transactionHash")
+            if blockchain_result.get("status") == 1:
+                transaction_hash = blockchain_result.get(
+                    "transactionHash", ""
+                )
 
-        if not transaction_hash:
-            raise RuntimeError(
-                "Blockchain revocation succeeded but transaction hash was not returned."
-            )
+            if not transaction_hash:
+                raise RuntimeError(
+                    "Revocation transaction was not fully confirmed."
+                )
 
-        # Store the successful blockchain revocation in the local audit record.
-        fard.is_revoked = True
-        fard.revoked_at = timezone.now()
-        fard.revoked_by = request.user
-        fard.revocation_reason = revocation_reason
-        fard.revocation_tx_hash = transaction_hash
-        fard.save(
-            update_fields=[
-                "is_revoked",
-                "revoked_at",
-                "revoked_by",
-                "revocation_reason",
-                "revocation_tx_hash",
-                "updated_at",
-            ]
-        )
+        except Exception as initial_error:
+            # The transaction may have been mined even if receipt handling
+            # failed. Check the chain without broadcasting another transaction.
+            try:
+                recovery_result = recover_fard_revocation(fard.fard_no)
+            except Exception as recovery_error:
+                raise RuntimeError(
+                    "Blockchain revocation could not be confirmed. "
+                    "Initial error: {}; recovery error: {}".format(
+                        initial_error,
+                        recovery_error,
+                    )
+                ) from recovery_error
 
-        # Record the successful Fard revocation in the government audit log.
+            if (
+                not recovery_result.get("revoked")
+                or not recovery_result.get("transactionHash")
+            ):
+                raise RuntimeError(
+                    "Blockchain revocation is not confirmed. "
+                    "Initial error: {}".format(initial_error)
+                )
+
+            transaction_hash = recovery_result["transactionHash"]
+
+        # Save the local Fard state and its audit record together.
         current_document_hash = ""
         if fard.document:
             try:
@@ -4633,15 +4957,35 @@ def government_revoke_fard(request):
             except Exception:
                 current_document_hash = ""
 
-        models.FardAuditLog.objects.create(
-            fard=fard,
-            action="revoked",
-            performed_by=request.user,
-            blockchain_tx_hash=transaction_hash,
-            document_hash=current_document_hash,
-            reason=revocation_reason,
-            notes="Fard revoked successfully on blockchain.",
-        )
+        with transaction.atomic():
+            fard.is_revoked = True
+            fard.revoked_at = timezone.now()
+            fard.revoked_by = request.user
+            fard.revocation_reason = revocation_reason
+            fard.revocation_tx_hash = transaction_hash
+            fard.save(
+                update_fields=[
+                    "is_revoked",
+                    "revoked_at",
+                    "revoked_by",
+                    "revocation_reason",
+                    "revocation_tx_hash",
+                    "updated_at",
+                ]
+            )
+
+            models.FardAuditLog.objects.create(
+                fard=fard,
+                action="revoked",
+                performed_by=request.user,
+                blockchain_tx_hash=transaction_hash,
+                document_hash=current_document_hash,
+                reason=revocation_reason,
+                notes=(
+                    "Fard revocation confirmed on blockchain. "
+                    "Transaction hash: {}".format(transaction_hash)
+                ),
+            )
 
         messages.success(
             request,
@@ -4652,7 +4996,7 @@ def government_revoke_fard(request):
     except Exception as exc:
         messages.error(
             request,
-            f"Fard revocation failed: {exc}"
+            f"Fard revocation could not be confirmed or saved: {exc}"
         )
 
     return redirect(
