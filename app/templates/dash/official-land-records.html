@@ -13,6 +13,11 @@
                 Government-maintained official land record registry.
             </p>
         </div>
+        {% if is_government_officer or is_land_registrar or user.is_superuser %}
+        <a href="{% url 'government-official-land-record-create' %}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> Add Official Record
+        </a>
+        {% endif %}
     </div>
 
     <div class="card shadow mb-4">

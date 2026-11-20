@@ -1,4 +1,5 @@
 from .forms import GovernmentLandParcelForm, OfficialLandRecordForm
+import hashlib
 import json
 import random
 import os

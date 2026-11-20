@@ -151,6 +151,7 @@ urlpatterns = [
     path('user/clearance-certificates/', my_certificates, name='clearance-certificates'),
     path('user/clearance-certificate/<int:land_id>/pdf/', certificate_pdf, name='clearance-certificate-pdf'),
     path('fbr/certificate/verify/', certificate_verify, name='clearance-certificate-verify'),
+    path('government/official-land-record/add/', GovernmentOfficialLandRecordCreate.as_view(), name='government-official-land-record-create'),
     path('a/', ind),
     
     path(
