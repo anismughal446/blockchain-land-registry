@@ -3,6 +3,7 @@ from app.monitoring_views import SystemMonitoringDashboard, system_metrics_api
 from app.tax_views import UserTaxAssessments, pay_tax_assessment
 from app.title_views import land_chain_of_title
 from app.fbr_views import fbr_clearance
+from app.person_views import person_properties
 from app.status_views import offer_status
 from app.fraud_views import fraud_alerts
 from app.cert_views import my_certificates, certificate_pdf, certificate_verify
@@ -161,6 +162,7 @@ urlpatterns = [
     path('government/official-land-record/add/', GovernmentOfficialLandRecordCreate.as_view(), name='government-official-land-record-create'),
     path('government/fraud-alerts/', fraud_alerts, name='fraud-alerts'),
     path('user/offer-status/', offer_status, name='offer-status'),
+    path('government/person-properties/', person_properties, name='person-properties'),
     path('a/', ind),
     
     path(
