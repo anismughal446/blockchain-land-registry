@@ -2177,3 +2177,228 @@ class BlockchainReconciliationEvent(BaseModel):
             self.incident.transaction_hash,
             self.action,
         )
+
+
+class CentralAlert(BaseModel):
+    """
+    Central operational and compliance alert visible to System Admin.
+    Alert records remain available after resolution or dismissal.
+    """
+
+    CATEGORY_CHOICES = (
+        ("registration", "New Property Registration"),
+        ("mortgage", "Mortgage / Bank Verification"),
+        ("fbr", "FBR Clearance"),
+        ("court", "Court Restriction / Dispute"),
+        ("ownership", "Ownership Verification"),
+        ("identity", "Identity Verification"),
+        ("workflow", "Government Workflow"),
+        ("blockchain", "Blockchain / Reconciliation"),
+        ("security", "Security"),
+        ("other", "Other"),
+    )
+
+    SEVERITY_CHOICES = (
+        ("info", "Information"),
+        ("warning", "Warning"),
+        ("high", "High"),
+        ("critical", "Critical"),
+    )
+
+    STATUS_CHOICES = (
+        ("open", "Open"),
+        ("under_review", "Under Review"),
+        ("resolved", "Resolved"),
+        ("dismissed", "Dismissed"),
+    )
+
+    SOURCE_CHOICES = (
+        ("system", "System"),
+        ("registration", "Property Registration"),
+        ("mortgage", "Bank / Mortgage"),
+        ("fbr", "FBR"),
+        ("court", "Court"),
+        ("government", "Government Workflow"),
+        ("identity", "Identity Verification"),
+        ("blockchain", "Blockchain"),
+        ("manual", "Manual"),
+    )
+
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES,
+        default="other",
+        db_index=True,
+    )
+    severity = models.CharField(
+        max_length=10,
+        choices=SEVERITY_CHOICES,
+        default="warning",
+        db_index=True,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="open",
+        db_index=True,
+    )
+    source = models.CharField(
+        max_length=20,
+        choices=SOURCE_CHOICES,
+        default="system",
+    )
+
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    evidence_reference = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    land = models.ForeignKey(
+        "Land",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="central_alerts",
+    )
+    survey_no_snapshot = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    cnic_masked = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+    )
+
+    source_reference = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
+    deduplication_key = models.CharField(
+        max_length=180,
+        blank=True,
+        default="",
+        db_index=True,
+    )
+
+    assigned_to = models.ForeignKey(
+        "User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_central_alerts",
+    )
+    created_by = models.ForeignKey(
+        "User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_central_alerts",
+    )
+    handled_by = models.ForeignKey(
+        "User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="handled_central_alerts",
+    )
+    handled_at = models.DateTimeField(null=True, blank=True)
+    resolution_note = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("status", "severity", "created_at"),
+                name="central_alert_status_idx",
+            ),
+            models.Index(
+                fields=("category", "created_at"),
+                name="central_alert_category_idx",
+            ),
+            models.Index(
+                fields=("land", "status"),
+                name="central_alert_land_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return "{} [{}]".format(self.title, self.status)
+
+
+class CentralAlertEvent(BaseModel):
+    """Immutable audit history for every central alert action."""
+
+    ACTION_CHOICES = (
+        ("created", "Alert Created"),
+        ("assigned", "Reviewer Assigned"),
+        ("claimed", "Review Started"),
+        ("note", "Review Note Added"),
+        ("resolved", "Alert Resolved"),
+        ("dismissed", "Alert Dismissed"),
+        ("reopened", "Alert Reopened"),
+        ("severity_changed", "Severity Changed"),
+        ("status_changed", "Status Changed"),
+    )
+
+    alert = models.ForeignKey(
+        CentralAlert,
+        on_delete=models.PROTECT,
+        related_name="events",
+    )
+    actor = models.ForeignKey(
+        "User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="central_alert_events",
+    )
+    action = models.CharField(
+        max_length=25,
+        choices=ACTION_CHOICES,
+    )
+    previous_status = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+    )
+    new_status = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+    )
+    remarks = models.TextField(blank=True, default="")
+    reference = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [
+            models.Index(
+                fields=("alert", "created_at"),
+                name="central_alert_event_idx",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError(
+                "Central alert events are immutable."
+            )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError(
+            "Central alert events cannot be deleted."
+        )
+
+    def __str__(self):
+        return "{} - {}".format(self.alert_id, self.action)

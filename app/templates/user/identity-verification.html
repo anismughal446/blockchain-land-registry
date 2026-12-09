@@ -184,8 +184,8 @@
 
   .identity-verification-page .identity-status-verified,
   .identity-verification-page .identity-fee-paid {
-    background: #d9f2e3;
-    color: #17663b;
+    background: #e7f1fb;
+    color: #245b8f;
   }
 
   .identity-verification-page .identity-status-failed,
@@ -209,8 +209,8 @@
     display: inline-block;
     padding: 0.35rem 0.65rem;
     border-radius: 0.45rem;
-    background: #d9f2e3;
-    color: #17663b;
+    background: #e7f1fb;
+    color: #245b8f;
     font-size: 0.8rem;
     font-weight: 700;
   }
@@ -362,13 +362,13 @@
                         <form method="post" action="{% url 'nadra-mock-verify' %}" class="mt-2">
                           {% csrf_token %}
                           <input type="hidden" name="verification_id" value="{{ item.verification.id }}">
-                          <button class="btn btn-success btn-sm" type="submit">
+                          <button class="btn btn-primary btn-sm" type="submit">
                             <i class="fas fa-fingerprint"></i> Simulate NADRA check (demo)
                           </button>
                         </form>
                       {% else %}
                         {% if item.verification.identity_provider_reference %}
-                          <div class="small text-success mt-1">Provider verification recorded</div>
+                          <div class="small text-primary mt-1">Provider verification recorded</div>
                         {% else %}
                           <div class="small text-warning mt-1">Demo status only — not official NADRA verification</div>
                         {% endif %}

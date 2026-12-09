@@ -310,7 +310,7 @@
 
 .sent-requests-page .status-paid,
 .sent-requests-page .status-transferred {
-    border-color: #c7ead4;
+    border-color: #c7dff5;
 }
 
 .sent-requests-page .status-pending {
@@ -511,7 +511,7 @@
                                     {% elif i.payment and not i.inspector_approval and not i.transfer_tx_hash %}
                                         <span class="text-muted small">Awaiting seller transfer</span>
                                     {% elif i.inspector_approval or i.transfer_tx_hash %}
-                                        <span class="text-success small font-weight-bold">Order completed</span>
+                                        <span class="text-primary small font-weight-bold">Order completed</span>
                                     {% elif i.offer_reject %}
                                         <span class="text-muted small">Closed</span>
                                     {% else %}

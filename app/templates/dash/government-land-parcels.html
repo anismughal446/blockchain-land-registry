@@ -131,7 +131,7 @@
 
                                 <td>
                                     {% if parcel.status == "active" %}
-                                        <span class="badge badge-success">Active</span>
+                                        <span class="badge badge-primary">Active</span>
                                     {% elif parcel.status == "blocked" %}
                                         <span class="badge badge-danger">Blocked</span>
                                     {% elif parcel.status == "disputed" %}
@@ -147,7 +147,7 @@
 
                                 <td>
                                     {% if parcel.government_verified %}
-                                        <span class="badge badge-success">
+                                        <span class="badge badge-primary">
                                             <i class="fas fa-check"></i> Verified
                                         </span>
                                     {% else %}

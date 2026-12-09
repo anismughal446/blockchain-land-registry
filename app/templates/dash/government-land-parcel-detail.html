@@ -64,7 +64,7 @@
                     </label>
                     <div class="pt-2">
                         {% if parcel.status == "active" %}
-                            <span class="badge badge-success">
+                            <span class="badge badge-primary">
                                 Active
                             </span>
                         {% elif parcel.status == "blocked" %}
@@ -239,7 +239,7 @@
 
                     <div class="pt-2">
                         {% if parcel.government_verified %}
-                            <span class="badge badge-success">
+                            <span class="badge badge-primary">
                                 <i class="fas fa-check mr-1"></i>
                                 Government Verified
                             </span>
@@ -415,7 +415,7 @@
 
                                 <td>
                                     {% if ownership.is_current %}
-                                        <span class="badge badge-success">
+                                        <span class="badge badge-primary">
                                             Current
                                         </span>
                                     {% else %}
@@ -427,7 +427,7 @@
 
                                 <td>
                                     {% if ownership.government_verified %}
-                                        <span class="badge badge-success">
+                                        <span class="badge badge-primary">
                                             Verified
                                         </span>
                                     {% else %}
@@ -484,7 +484,7 @@
                             </span>
 
                             {% if audit.action == "verified" %}
-                                <span class="badge badge-success ml-2">Verified</span>
+                                <span class="badge badge-primary ml-2">Verified</span>
                             {% elif audit.action == "blocked" or audit.action == "disputed" %}
                                 <span class="badge badge-danger ml-2">
                                     {{ audit.get_action_display }}

@@ -272,7 +272,7 @@
 
                         {% if record.government_verified %}
 
-                            <span class="badge badge-success">
+                            <span class="badge badge-primary">
                                 <i class="fas fa-check"></i>
                                 Verified
                             </span>
@@ -352,6 +352,152 @@
                     Verify Official Record
                 </button>
             </form>
+        </div>
+    </div>
+    {% endif %}
+
+
+    <!-- Official Record Status Management -->
+
+    {% if can_manage_record and record.status != "transferred" %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Manage Official Record Status
+            </h6>
+        </div>
+
+        <div class="card-body">
+            <p>
+                Current Status:
+                <strong>{{ record.get_status_display }}</strong>
+            </p>
+
+            <p class="text-muted">
+                Every status change requires a reason and is permanently
+                recorded in the official record audit history.
+            </p>
+
+            {% if record.status == "active" %}
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="block">
+
+                            <div class="form-group">
+                                <label for="block-reason">Reason for Blocking</label>
+                                <textarea class="form-control"
+                                          id="block-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-danger">
+                                <i class="fas fa-ban"></i> Block Record
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="dispute">
+
+                            <div class="form-group">
+                                <label for="dispute-reason">Reason for Dispute</label>
+                                <textarea class="form-control"
+                                          id="dispute-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-exclamation-triangle"></i> Mark Disputed
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            {% elif record.status == "blocked" %}
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="dispute">
+
+                            <div class="form-group">
+                                <label for="dispute-reason">Reason for Dispute</label>
+                                <textarea class="form-control"
+                                          id="dispute-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-exclamation-triangle"></i> Mark Disputed
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="activate">
+
+                            <div class="form-group">
+                                <label for="activate-reason">Reason for Reactivation</label>
+                                <textarea class="form-control"
+                                          id="activate-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-secondary">
+                                <i class="fas fa-undo"></i> Reactivate Record
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            {% elif record.status == "disputed" %}
+                <form method="post"
+                      action="{% url 'government-official-land-record-action' record.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="activate">
+
+                    <div class="form-group">
+                        <label for="activate-reason">Reason for Reactivation</label>
+                        <textarea class="form-control"
+                                  id="activate-reason"
+                                  name="reason"
+                                  rows="3"
+                                  minlength="10"
+                                  maxlength="1000"
+                                  required></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-secondary">
+                        <i class="fas fa-undo"></i> Reactivate Record
+                    </button>
+                </form>
+            {% endif %}
         </div>
     </div>
     {% endif %}

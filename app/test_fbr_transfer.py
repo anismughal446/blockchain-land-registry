@@ -54,6 +54,22 @@ class TransferTaxValidationTests(TestCase):
             effective_from=date.today(),
             is_active=True,
         )
+        self.official_area = models.AdministrativeArea.objects.create(
+            name="Transfer Gate District",
+            area_type="district",
+            is_active=True,
+            code="TGD1",
+        )
+
+    def create_official_record(self, status="active", verified=True):
+        return models.OfficialLandRecord.objects.create(
+            land=self.land,
+            administrative_area=self.official_area,
+            official_record_no="OLR-TRANSFER-GATE-001",
+            status=status,
+            government_verified=verified,
+            source_reference="Transfer Gate Revenue Register",
+        )
 
     def create_assessment(self, paid=False):
         return models.TaxAssessment.objects.create(
@@ -221,6 +237,61 @@ class TransferTaxValidationTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertFalse(response.json()["success"])
+
+
+    @patch("app.nadra_mock.identity_missing", return_value=None)
+    def test_endpoint_blocks_blocked_official_record(self, mocked_identity):
+        self.create_assessment(paid=True)
+        self.create_clearance(status="clear")
+        self.create_official_record(status="blocked", verified=True)
+        self.land.contract_id = "0x" + "a" * 40
+        self.land.save(update_fields=["contract_id", "updated_at"])
+
+        response = self.post_transfer_endpoint()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json()["success"])
+        self.assertIn("official land record", response.json()["error"].lower())
+
+    @patch("app.nadra_mock.identity_missing", return_value=None)
+    def test_endpoint_blocks_disputed_official_record(self, mocked_identity):
+        self.create_assessment(paid=True)
+        self.create_clearance(status="clear")
+        self.create_official_record(status="disputed", verified=True)
+        self.land.contract_id = "0x" + "a" * 40
+        self.land.save(update_fields=["contract_id", "updated_at"])
+
+        response = self.post_transfer_endpoint()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json()["success"])
+
+    @patch("app.nadra_mock.identity_missing", return_value=None)
+    def test_endpoint_blocks_unverified_active_official_record(self, mocked_identity):
+        self.create_assessment(paid=True)
+        self.create_clearance(status="clear")
+        self.create_official_record(status="active", verified=False)
+        self.land.contract_id = "0x" + "a" * 40
+        self.land.save(update_fields=["contract_id", "updated_at"])
+
+        response = self.post_transfer_endpoint()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json()["success"])
+        self.assertIn("government-verified", response.json()["error"].lower())
+
+    @patch("app.nadra_mock.identity_missing", return_value=None)
+    def test_endpoint_allows_active_verified_official_record(self, mocked_identity):
+        self.create_assessment(paid=True)
+        self.create_clearance(status="clear")
+        self.create_official_record(status="active", verified=True)
+        self.land.contract_id = "0x" + "a" * 40
+        self.land.save(update_fields=["contract_id", "updated_at"])
+
+        response = self.post_transfer_endpoint()
+
+        self.assertEqual(response.status_code, 200, response.content.decode())
+        self.assertTrue(response.json()["success"])
 
     @patch("app.nadra_mock.identity_missing", return_value=None)
     def test_endpoint_allows_paid_and_cleared_transfer_preparation(

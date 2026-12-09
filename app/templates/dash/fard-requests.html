@@ -73,7 +73,7 @@
                                     </span>
 
                                 {% elif i.status == "approved" %}
-                                    <span class="badge badge-success">
+                                    <span class="badge badge-primary">
                                         Approved
                                     </span>
 
@@ -83,7 +83,7 @@
                                     </span>
 
                                 {% elif i.status == "issued" %}
-                                    <span class="badge badge-success">
+                                    <span class="badge badge-primary">
                                         Fard Issued
                                     </span>
 
@@ -159,7 +159,7 @@
                                             <button type="submit"
                                                     name="decision"
                                                     value="approved"
-                                                    class="btn btn-success btn-sm">
+                                                    class="btn btn-primary btn-sm">
                                                 Approve
                                             </button>
 
@@ -179,7 +179,7 @@
 
                                 {% elif i.status == "approved" %}
 
-                                    <span class="text-success d-block mb-2">
+                                    <span class="text-primary d-block mb-2">
                                         Approved — Ready for Fard Issue
                                     </span>
 
@@ -194,7 +194,7 @@
                                                    value="{{ i.id }}">
 
                                             <button type="submit"
-                                                    class="btn btn-success btn-sm">
+                                                    class="btn btn-primary btn-sm">
                                                 Issue Fard
                                             </button>
 
@@ -213,7 +213,7 @@
 
                                 {% elif i.status == "issued" %}
 
-                                    <span class="text-success d-block mb-2">
+                                    <span class="text-primary d-block mb-2">
                                         Fard Issued
                                     </span>
 

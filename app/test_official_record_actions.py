@@ -79,6 +79,16 @@ class OfficialRecordActionTests(TestCase):
         data.update(extra)
         return self.client.post(ACTION_URL.format(self.record.pk), data)
 
+    def _status_action(self, action, reason=None):
+        self.client.force_login(self.officer, backend=B)
+        return self.client.post(
+            ACTION_URL.format(self.record.pk),
+            {
+                "action": action,
+                "reason": reason or "Authorized status review and decision.",
+            },
+        )
+
     def test_officer_verifies_record_and_creates_audit_log(self):
         self.client.force_login(self.officer, backend=B)
         response = self._verify()
@@ -190,6 +200,103 @@ class OfficialRecordActionTests(TestCase):
         response = self.client.get(ACTION_URL.format(self.record.pk))
         self.assertEqual(response.status_code, 405)
 
+
+    def test_active_record_can_be_blocked_with_audit_entry(self):
+        response = self._status_action("block")
+
+        self.assertEqual(response.status_code, 302)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "blocked")
+
+        log = models.OfficialLandRecordAuditLog.objects.get(
+            record=self.record,
+            action="status_changed",
+        )
+        self.assertEqual(log.previous_status, "active")
+        self.assertEqual(log.new_status, "blocked")
+        self.assertEqual(log.performed_by_id, self.officer.pk)
+        self.assertEqual(log.source_reference, self.record.source_reference)
+
+    def test_active_record_can_be_disputed(self):
+        response = self._status_action("dispute")
+
+        self.assertEqual(response.status_code, 302)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "disputed")
+
+        log = models.OfficialLandRecordAuditLog.objects.get(
+            record=self.record,
+            action="status_changed",
+        )
+        self.assertEqual(log.previous_status, "active")
+        self.assertEqual(log.new_status, "disputed")
+
+    def test_blocked_record_can_be_disputed_then_reactivated(self):
+        self.record.status = "blocked"
+        self.record.save(update_fields=["status"])
+
+        first_response = self._status_action("dispute")
+        self.assertEqual(first_response.status_code, 302)
+
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "disputed")
+
+        second_response = self._status_action("activate")
+        self.assertEqual(second_response.status_code, 302)
+
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "active")
+
+        logs = models.OfficialLandRecordAuditLog.objects.filter(
+            record=self.record,
+            action="status_changed",
+        ).order_by("created_at", "pk")
+
+        self.assertEqual(logs.count(), 2)
+        self.assertEqual(
+            list(logs.values_list("previous_status", "new_status")),
+            [("blocked", "disputed"), ("disputed", "active")],
+        )
+
+    def test_blocked_record_can_be_reactivated_directly(self):
+        self.record.status = "blocked"
+        self.record.save(update_fields=["status"])
+
+        response = self._status_action("activate")
+
+        self.assertEqual(response.status_code, 302)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "active")
+
+    def test_transferred_record_cannot_be_changed_manually(self):
+        self.record.status = "transferred"
+        self.record.save(update_fields=["status"])
+
+        response = self._status_action("activate")
+
+        self.assertEqual(response.status_code, 302)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "transferred")
+        self.assertFalse(
+            models.OfficialLandRecordAuditLog.objects.filter(
+                record=self.record,
+                action="status_changed",
+            ).exists()
+        )
+
+    def test_status_change_requires_valid_reason(self):
+        response = self._status_action("block", reason="short")
+
+        self.assertEqual(response.status_code, 302)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, "active")
+        self.assertFalse(
+            models.OfficialLandRecordAuditLog.objects.filter(
+                record=self.record,
+                action="status_changed",
+            ).exists()
+        )
+
     def test_detail_page_displays_audit_history(self):
         models.OfficialLandRecordAuditLog.objects.create(
             record=self.record,
@@ -208,3 +315,61 @@ class OfficialRecordActionTests(TestCase):
         self.assertContains(response, "Official Record Audit History")
         self.assertContains(response, "Official record entered from register.")
         self.assertContains(response, "Verify Official Record")
+
+    def test_audit_log_can_be_created(self):
+        log = models.OfficialLandRecordAuditLog.objects.create(
+            record=self.record,
+            action="created",
+            performed_by=self.officer,
+            reason="Initial official record registration.",
+            new_status="active",
+            source_reference=self.record.source_reference,
+        )
+
+        self.assertIsNotNone(log.pk)
+        self.assertTrue(
+            models.OfficialLandRecordAuditLog.objects.filter(
+                pk=log.pk
+            ).exists()
+        )
+
+    def test_existing_audit_log_cannot_be_modified(self):
+        log = models.OfficialLandRecordAuditLog.objects.create(
+            record=self.record,
+            action="created",
+            performed_by=self.officer,
+            reason="Original audit entry.",
+            new_status="active",
+        )
+
+        log.reason = "Attempted unauthorized modification."
+
+        with self.assertRaisesMessage(
+            ValueError,
+            "OfficialLandRecordAuditLog entries are immutable.",
+        ):
+            log.save()
+
+        log.refresh_from_db()
+        self.assertEqual(log.reason, "Original audit entry.")
+
+    def test_existing_audit_log_cannot_be_deleted(self):
+        log = models.OfficialLandRecordAuditLog.objects.create(
+            record=self.record,
+            action="created",
+            performed_by=self.officer,
+            reason="Audit entry must be preserved.",
+            new_status="active",
+        )
+
+        with self.assertRaisesMessage(
+            ValueError,
+            "OfficialLandRecordAuditLog entries cannot be deleted.",
+        ):
+            log.delete()
+
+        self.assertTrue(
+            models.OfficialLandRecordAuditLog.objects.filter(
+                pk=log.pk
+            ).exists()
+        )

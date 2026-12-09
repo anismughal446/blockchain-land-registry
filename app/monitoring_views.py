@@ -152,6 +152,36 @@ class SystemMonitoringDashboard(LoginRequiredMixin, UserPassesTestMixin, Templat
             ).order_by("-created_at")[:8]
         )
 
+        # Central alerts: all records remain visible, including resolved
+        # and dismissed alerts, so System Admin has a complete operational view.
+        context["central_alert_total"] = models.CentralAlert.objects.count()
+        context["central_alert_open"] = models.CentralAlert.objects.filter(
+            status="open"
+        ).count()
+        context["central_alert_review"] = models.CentralAlert.objects.filter(
+            status="under_review"
+        ).count()
+        context["central_alert_resolved"] = models.CentralAlert.objects.filter(
+            status="resolved"
+        ).count()
+        context["central_alert_dismissed"] = models.CentralAlert.objects.filter(
+            status="dismissed"
+        ).count()
+        context["central_alert_high"] = models.CentralAlert.objects.filter(
+            severity__in=("high", "critical"),
+            status__in=("open", "under_review"),
+        ).count()
+        context["central_alerts"] = (
+            models.CentralAlert.objects.select_related(
+                "land", "assigned_to", "created_by", "handled_by"
+            ).order_by("-created_at", "-pk")
+        )
+        context["recent_central_alert_events"] = (
+            models.CentralAlertEvent.objects.select_related(
+                "alert", "actor"
+            ).order_by("-created_at", "-pk")[:20]
+        )
+
         context["blockchain_status"] = "Not checked"
         context["blockchain_note"] = (
             "Live blockchain RPC monitoring is not configured yet. "

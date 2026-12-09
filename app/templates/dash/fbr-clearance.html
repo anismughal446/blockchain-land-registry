@@ -11,7 +11,7 @@
     <tr>
       <td>{{ l.address }}<br><small class="text-muted">{{ l.survey_no }}</small></td>
       <td>{{ l.user.username }}</td>
-      <td>{% if l.fbr_clearance.status == "clear" %}<span class="badge badge-success">Clear</span>
+      <td>{% if l.fbr_clearance.status == "clear" %}<span class="badge badge-primary">Clear</span>
           {% elif l.fbr_clearance %}<span class="badge badge-danger">Dues {{ l.fbr_clearance.dues_amount|floatformat:"0g" }}</span>
           {% else %}<span class="badge badge-warning">Pending</span>{% endif %}</td>
       <td>
@@ -19,7 +19,7 @@
           <input type="hidden" name="land_id" value="{{ l.id }}">
           <input name="dues" type="number" min="1" class="form-control form-control-sm mr-2" placeholder="Dues (PKR)">
           <input name="remarks" class="form-control form-control-sm mr-2" placeholder="Remarks">
-          <button name="action" value="clear" class="btn btn-success btn-sm mr-2">Clear</button>
+          <button name="action" value="clear" class="btn btn-primary btn-sm mr-2">Clear</button>
           <button name="action" value="flag" class="btn btn-danger btn-sm">Flag dues</button>
         </form>
       </td>

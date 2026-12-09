@@ -225,6 +225,85 @@
         </div>
     </div>
 
+    <h2 class="monitoring-section-title">Central Alerts & Review</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>All Alerts</small><strong>{{ central_alert_total }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Open</small><strong>{{ central_alert_open }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Under Review</small><strong>{{ central_alert_review }}</strong></div>
+        <div class="monitoring-card status-good"><small>Resolved</small><strong>{{ central_alert_resolved }}</strong></div>
+        <div class="monitoring-card"><small>Dismissed</small><strong>{{ central_alert_dismissed }}</strong></div>
+        <div class="monitoring-card status-danger"><small>High / Critical Active</small><strong>{{ central_alert_high }}</strong></div>
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>All Central Alerts</h3>
+        {% if central_alerts %}
+        <table class="monitoring-table">
+            <thead>
+                <tr>
+                    <th>Created</th>
+                    <th>Severity</th>
+                    <th>Category</th>
+                    <th>Alert</th>
+                    <th>Property / Survey</th>
+                    <th>CNIC (Masked)</th>
+                    <th>Status</th>
+                    <th>Assigned Reviewer</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for alert in central_alerts %}
+                <tr>
+                    <td>{{ alert.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ alert.get_severity_display }}</td>
+                    <td>{{ alert.get_category_display }}</td>
+                    <td>
+                        <strong>{{ alert.title }}</strong><br>
+                        {{ alert.description|truncatechars:180 }}
+                    </td>
+                    <td>
+                        {% if alert.land %}
+                            Land #{{ alert.land_id }}<br>
+                        {% endif %}
+                        {{ alert.survey_no_snapshot|default:"—" }}
+                    </td>
+                    <td>{{ alert.cnic_masked|default:"—" }}</td>
+                    <td>{{ alert.get_status_display }}</td>
+                    <td>{{ alert.assigned_to|default:"Unassigned" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+            <p class="monitoring-empty">No central alerts have been recorded yet.</p>
+        {% endif %}
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>Central Alert History (Latest 20 Events)</h3>
+        {% if recent_central_alert_events %}
+        <table class="monitoring-table">
+            <thead>
+                <tr><th>Time</th><th>Alert</th><th>Action</th><th>Status Change</th><th>Actor</th><th>Remarks</th></tr>
+            </thead>
+            <tbody>
+            {% for event in recent_central_alert_events %}
+                <tr>
+                    <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ event.alert.title }}</td>
+                    <td>{{ event.get_action_display }}</td>
+                    <td>{{ event.previous_status|default:"—" }} → {{ event.new_status|default:"—" }}</td>
+                    <td>{{ event.actor|default:"System" }}</td>
+                    <td>{{ event.remarks|default:"—"|truncatechars:120 }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+            <p class="monitoring-empty">No alert history events have been recorded yet.</p>
+        {% endif %}
+    </div>
+
     <h2 class="monitoring-section-title">Recent Activity</h2>
 
     <div class="monitoring-panel">

@@ -36,6 +36,8 @@ DEBUG = env("DEBUG")
 
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
+SITE_BASE_URL = env("SITE_BASE_URL", default="http://127.0.0.1:8001")
+
 # Security configuration
 # Keep local HTTP development working by default.
 # Production deployments should enable HTTPS-related settings via .env.

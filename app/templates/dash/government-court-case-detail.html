@@ -88,7 +88,7 @@
                     {% endif %}
 
                     {% if order.is_verified %}
-                        <div class="alert alert-success">
+                        <div class="alert alert-primary">
                             <strong>Verified</strong><br>
                             Verified by: {{ order.verified_by|default:"—" }}<br>
                             Verified at: {{ order.verified_at|default:"—" }}<br>

@@ -14,6 +14,9 @@ from app.models import (
     LandTransferHistory,
     FbrClearance,
     FbrClearanceAuditLog,
+    AdministrativeArea,
+    OfficialLandRecord,
+    OfficialLandRecordAuditLog,
 )
 
 
@@ -157,6 +160,21 @@ class SuccessfulLandTransferWorkflowTests(TestCase):
         return FakeWeb3
 
     def test_successful_transfer_updates_owner_history_and_fbr_audit(self):
+        official_area = AdministrativeArea.objects.create(
+            name="Successful Transfer District",
+            area_type="district",
+            is_active=True,
+            code="STD1",
+        )
+        official_record = OfficialLandRecord.objects.create(
+            land=self.land,
+            administrative_area=official_area,
+            official_record_no="OLR-SUCCESSFUL-TRANSFER-001",
+            status="active",
+            government_verified=True,
+            source_reference="Successful Transfer Revenue Register",
+        )
+
         fake_web3 = self.build_fake_web3()
 
         with patch("app.views.Web3", fake_web3), patch(
@@ -185,6 +203,23 @@ class SuccessfulLandTransferWorkflowTests(TestCase):
         # Django ownership must now match the verified blockchain buyer.
         self.assertEqual(self.land.user_id, self.buyer.pk)
         self.assertFalse(self.land.for_sell)
+
+        # The linked verified official record must follow the completed transfer.
+        official_record.refresh_from_db()
+        self.assertEqual(official_record.status, "transferred")
+
+        official_audit = OfficialLandRecordAuditLog.objects.get(
+            record=official_record,
+            action="status_changed",
+        )
+        self.assertEqual(official_audit.previous_status, "active")
+        self.assertEqual(official_audit.new_status, "transferred")
+        self.assertEqual(official_audit.performed_by_id, self.seller.pk)
+        self.assertEqual(
+            official_audit.source_reference,
+            official_record.source_reference,
+        )
+        self.assertIn(self.tx_hash, official_audit.reason)
 
         # The completed request must retain the verified transaction hash.
         self.assertTrue(self.transfer_request.inspector_approval)
@@ -227,6 +262,117 @@ class SuccessfulLandTransferWorkflowTests(TestCase):
             self.seller.username,
         )
         self.assertIn("automatically reset", reset_audit.reason.lower())
+
+    def test_blocked_official_record_creates_reconciliation_incident(self):
+        from app.models import (
+            BlockchainReconciliationIncident,
+            BlockchainReconciliationEvent,
+        )
+        from app.views import _final_transfer_compliance_error
+
+        official_area = AdministrativeArea.objects.create(
+            name="Reconciliation Transfer District",
+            area_type="district",
+            is_active=True,
+            code="RTD1",
+        )
+        official_record = OfficialLandRecord.objects.create(
+            land=self.land,
+            administrative_area=official_area,
+            official_record_no="OLR-RECONCILIATION-TRANSFER-001",
+            status="active",
+            government_verified=True,
+            source_reference="Reconciliation Test Revenue Register",
+        )
+
+        fake_web3 = self.build_fake_web3()
+
+        def block_record_before_final_compliance(land_request, land):
+            # Simulate a status change after blockchain execution but
+            # before Django performs its final compliance validation.
+            official_record.status = "blocked"
+            official_record.save(
+                update_fields=["status", "updated_at"]
+            )
+
+            # Run the real compliance helper, not a mocked success.
+            return _final_transfer_compliance_error(
+                land_request,
+                land,
+            )
+
+        with patch("app.views.Web3", fake_web3), patch(
+            "app.nadra_mock.identity_missing",
+            return_value=None,
+        ), patch(
+            "app.views._final_transfer_compliance_error",
+            side_effect=block_record_before_final_compliance,
+        ), patch(
+            "app.tax.validate_transfer_tax",
+            return_value={"ok": True},
+        ):
+            response = self.client.post(
+                self.url,
+                {
+                    "request_id": str(self.transfer_request.pk),
+                    "tx_hash": self.tx_hash,
+                },
+            )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(response.json()["success"])
+        self.assertIn(
+            "authorized manual reconciliation is required",
+            response.json()["error"].lower(),
+        )
+        self.assertIn(
+            "no longer active",
+            response.json()["error"].lower(),
+        )
+
+        self.land.refresh_from_db()
+        self.transfer_request.refresh_from_db()
+        official_record.refresh_from_db()
+
+        # Django ownership and request completion must not be finalized.
+        self.assertEqual(self.land.user_id, self.seller.pk)
+        self.assertFalse(self.transfer_request.inspector_approval)
+        self.assertFalse(self.transfer_request.transfer_tx_hash)
+
+        # The official record must remain blocked, not transferred.
+        self.assertEqual(official_record.status, "blocked")
+
+        # No normal ownership history may be created.
+        self.assertFalse(
+            LandTransferHistory.objects.filter(
+                transaction_hash=self.tx_hash
+            ).exists()
+        )
+
+        # Verified blockchain evidence must be preserved for reconciliation.
+        incident = BlockchainReconciliationIncident.objects.get(
+            transaction_hash=self.tx_hash
+        )
+        self.assertEqual(incident.request_id, self.transfer_request.pk)
+        self.assertEqual(incident.land_id, self.land.pk)
+        self.assertEqual(incident.previous_owner_id, self.seller.pk)
+        self.assertEqual(incident.intended_new_owner_id, self.buyer.pk)
+        self.assertEqual(incident.reason_type, "compliance")
+        self.assertEqual(incident.status, "pending")
+        self.assertEqual(incident.chain_id, settings.EXPECTED_CHAIN_ID)
+        self.assertEqual(incident.block_number, 123)
+        self.assertEqual(incident.block_hash, self.block_hash)
+        self.assertIn("no longer active", incident.failure_reason.lower())
+
+        event = BlockchainReconciliationEvent.objects.get(
+            incident=incident
+        )
+        self.assertEqual(event.actor_id, self.seller.pk)
+        self.assertEqual(event.actor_role, "property_owner")
+        self.assertEqual(event.action, "created")
+        self.assertEqual(event.new_status, "pending")
+        self.assertEqual(event.reference, self.tx_hash)
+
 
     def test_replayed_transaction_is_rejected_without_ownership_change(self):
         # Simulate a transaction that has already been processed.

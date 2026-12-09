@@ -18,14 +18,14 @@
       </div>
       <div>
         {% if a.undervalued %}<span class="badge badge-danger">Undervalued vs FBR</span>{% endif %}
-        {% if a.paid %}<span class="badge badge-success">Paid</span>{% else %}<span class="badge badge-warning">Unpaid</span>{% endif %}
+        {% if a.paid %}<span class="badge badge-primary">Paid</span>{% else %}<span class="badge badge-warning">Unpaid</span>{% endif %}
       </div>
     </div>
     <div class="card-body">
       <div class="mb-3 d-flex flex-wrap align-items-center">
         <span class="mr-3">PSID: <code>{{ a.psid }}</code></span>
         {% if a.paid %}
-          <small class="text-success"><i class="fas fa-check-circle"></i> Paid {{ a.paid_at|date:"Y-m-d H:i" }}</small>
+          <small class="text-primary"><i class="fas fa-check-circle"></i> Paid {{ a.paid_at|date:"Y-m-d H:i" }}</small>
         {% else %}
           <form method="post" action="{% url 'pay-tax-assessment' a.id %}" class="m-0">
             {% csrf_token %}

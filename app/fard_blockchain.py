@@ -119,8 +119,34 @@ def get_fard_registry_abi():
             ],
             "stateMutability": "view",
             "type": "function"
+        },
+        {
+            "anonymous": False,
+            "inputs": [
+                {
+                    "indexed": True,
+                    "internalType": "bytes32",
+                    "name": "fardId",
+                    "type": "bytes32"
+                },
+                {
+                    "indexed": True,
+                    "internalType": "address",
+                    "name": "issuer",
+                    "type": "address"
+                },
+                {
+                    "indexed": False,
+                    "internalType": "uint256",
+                    "name": "revokedAt",
+                    "type": "uint256"
+                }
+            ],
+            "name": "FardRevoked",
+            "type": "event"
         }
     ]
+
 
 
 def get_fard_registry():
@@ -268,6 +294,68 @@ def verify_fard(fard_no):
         "issuedAt": result[3],
         "revoked": result[4],
         "exists": result[5],
+    }
+
+
+
+def recover_fard_revocation(fard_no):
+    """
+    Recover an existing on-chain Fard revocation and its transaction hash.
+
+    This function is read-only. It never broadcasts a transaction.
+    """
+    web3, contract = get_fard_registry()
+    fard_id = make_fard_id(fard_no)
+
+    result = contract.functions.verifyFard(
+        fard_id
+    ).call()
+
+    exists = result[5]
+    revoked = result[4]
+
+    if not exists:
+        raise ValueError("Fard does not exist on the blockchain.")
+
+    if not revoked:
+        return {
+            "exists": True,
+            "revoked": False,
+            "transactionHash": "",
+            "blockNumber": None,
+            "issuer": "",
+            "revokedAt": None,
+        }
+
+    event_logs = contract.events.FardRevoked().get_logs(
+        fromBlock=0,
+        toBlock="latest",
+        argument_filters={"fardId": fard_id},
+    )
+
+    if not event_logs:
+        raise RuntimeError(
+            "Blockchain reports this Fard as revoked, "
+            "but no matching FardRevoked event was found."
+        )
+
+    latest_log = max(
+        event_logs,
+        key=lambda log: (
+            log["blockNumber"],
+            log.get("transactionIndex", 0),
+        ),
+    )
+
+    return {
+        "exists": True,
+        "revoked": True,
+        "transactionHash": Web3.to_hex(
+            latest_log["transactionHash"]
+        ),
+        "blockNumber": latest_log["blockNumber"],
+        "issuer": latest_log["args"]["issuer"],
+        "revokedAt": latest_log["args"]["revokedAt"],
     }
 
 

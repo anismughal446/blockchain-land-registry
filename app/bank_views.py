@@ -1,11 +1,13 @@
 import random
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.http import HttpResponse
-from django.shortcuts import redirect, render
+from django.http import HttpResponse, HttpResponseRedirect
+from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 
 from app import models
@@ -17,36 +19,81 @@ def bank_mortgages(request):
     if not is_bank_officer(request.user):
         return HttpResponse("403 Forbidden", status=403)
 
-    bank_name = bank_name_for_user(request.user)
+    is_bank_admin = request.user.is_superuser
+    assigned_bank = bank_name_for_user(request.user)
+
+    # Build the available bank list from admin-managed assignments and
+    # existing mortgage records. Historical bank names remain selectable.
+    bank_options = sorted(set(
+        list(
+            models.BankOfficerAssignment.objects.filter(is_active=True)
+            .exclude(bank_name="")
+            .values_list("bank_name", flat=True)
+        ) + list(
+            models.Mortgage.objects.exclude(bank_name="")
+            .values_list("bank_name", flat=True)
+        )
+    ))
 
     if request.method == "POST":
+        selected_bank = (request.POST.get("bank_filter") or "").strip()
+
+        if not is_bank_admin:
+            selected_bank = assigned_bank or ""
+        elif selected_bank not in bank_options:
+            selected_bank = ""
+
         action = request.POST.get("action")
         if action == "create":
-            _create(request, bank_name)
+            _create(request, assigned_bank, bank_options)
         elif action == "release":
-            _release(request, bank_name)
+            _release(request, assigned_bank, selected_bank)
         else:
             messages.error(request, "Invalid mortgage action.")
-        return redirect("bank-mortgages")
+
+        url = reverse("bank-mortgages")
+        if is_bank_admin and selected_bank:
+            url += "?" + urlencode({"bank": selected_bank})
+        return HttpResponseRedirect(url)
+
+    selected_bank = ""
+    if is_bank_admin:
+        requested_bank = (request.GET.get("bank") or "").strip()
+        if requested_bank in bank_options:
+            selected_bank = requested_bank
 
     items = models.Mortgage.objects.select_related("land", "land__user")
-    if not request.user.is_superuser:
-        items = items.filter(bank_name=bank_name)
+    if not is_bank_admin:
+        items = items.filter(bank_name=assigned_bank)
+    elif selected_bank:
+        items = items.filter(bank_name=selected_bank)
 
     return render(
         request,
         "dash/bank-mortgages.html",
-        {"mortgages": items, "assigned_bank": bank_name},
+        {
+            "mortgages": items,
+            "assigned_bank": assigned_bank,
+            "is_bank_admin": is_bank_admin,
+            "bank_options": bank_options,
+            "selected_bank": selected_bank,
+        },
     )
 
 
-def _create(request, assigned_bank):
+def _create(request, assigned_bank, bank_options):
     survey = (request.POST.get("survey_no") or "").strip()
 
-    # A bank officer cannot choose or impersonate another bank.
-    # Only superusers may specify the bank explicitly.
+    # Only System Admin may choose a bank. Bank officers are always
+    # restricted to the bank in their active assignment.
     if request.user.is_superuser:
-        bank = (request.POST.get("bank_name") or "").strip()[:100]
+        bank = (request.POST.get("bank_name") or "").strip()
+        if bank not in bank_options:
+            messages.error(
+                request,
+                "Select a bank from the admin-managed bank list.",
+            )
+            return
     else:
         bank = assigned_bank or ""
 
@@ -85,7 +132,7 @@ def _create(request, assigned_bank):
                 )
                 return
 
-            models.Mortgage.objects.create(
+            mortgage = models.Mortgage.objects.create(
                 land=locked_land,
                 bank_name=bank,
                 loan_amount=amount,
@@ -95,18 +142,13 @@ def _create(request, assigned_bank):
         from app.chain_freeze import freeze_land
         freeze_result = freeze_land(land, "bank mortgage")
 
-        # Preserve only the helper's documented True / False / None results.
         audit_blockchain_result = (
             freeze_result if freeze_result is True or freeze_result is False
             else None
         )
 
         models.MortgageAuditLog.objects.create(
-            mortgage=models.Mortgage.objects.get(
-                land=land,
-                bank_name=bank,
-                status="active",
-            ),
+            mortgage=mortgage,
             land=land,
             performed_by=request.user,
             action="created",
@@ -132,11 +174,13 @@ def _create(request, assigned_bank):
         messages.warning(request, "This land already has an active mortgage.")
 
 
-def _release(request, assigned_bank):
+def _release(request, assigned_bank, selected_bank=""):
     mortgages = models.Mortgage.objects.filter(status="active")
 
     if not request.user.is_superuser:
         mortgages = mortgages.filter(bank_name=assigned_bank)
+    elif selected_bank:
+        mortgages = mortgages.filter(bank_name=selected_bank)
 
     with transaction.atomic():
         mortgage = (
@@ -146,7 +190,7 @@ def _release(request, assigned_bank):
         )
 
         if not mortgage:
-            messages.warning(request, "Active mortgage not found for your bank.")
+            messages.warning(request, "Active mortgage not found for the selected bank.")
             return
 
         mortgage.status = "released"

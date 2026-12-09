@@ -16,7 +16,7 @@
   <div class="card-body"><div class="table-responsive"><table class="table table-sm">
     <thead><tr><th>#</th><th>Address</th><th>Survey</th><th>Area (sq ft)</th><th>Gov verified</th><th>Official record</th></tr></thead><tbody>
     {% for l in lands %}<tr><td>{{ l.id }}</td><td>{{ l.address }}</td><td>{{ l.survey_no }}</td><td>{{ l.area }}</td>
-      <td>{% if l.verfy %}<span class="badge badge-success">Yes</span>{% else %}<span class="badge badge-warning">No</span>{% endif %}</td>
+      <td>{% if l.verfy %}<span class="badge badge-primary">Yes</span>{% else %}<span class="badge badge-warning">No</span>{% endif %}</td>
       <td>{% if l.official %}{{ l.official.official_record_no }}{% else %}-{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6" class="text-muted">No properties for this CNIC.</td></tr>{% endfor %}
   </tbody></table></div></div></div>

@@ -403,7 +403,7 @@
 
                             <td>
                                 {% if i.payment %}
-                                    <span class="badge badge-success">Payment Verified</span>
+                                    <span class="badge badge-primary">Payment Verified</span>
                                 {% else %}
                                     <span class="payment-status">Not Due Yet</span>
                                 {% endif %}
@@ -418,7 +418,7 @@
                                         <input type="hidden" name="request_id" value="{{ i.id }}">
                                         <input type="hidden" name="action" value="accept">
 
-                                        <button type="submit" class="btn btn-success">
+                                        <button type="submit" class="btn btn-primary">
                                             <i class="fas fa-check mr-1"></i>
                                             Accept
                                         </button>

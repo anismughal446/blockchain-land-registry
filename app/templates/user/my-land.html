@@ -463,7 +463,7 @@
                           <div class="card-body">
                             <h6 class="card-title">
                                 {% if i.verfy %}
-                                    <span class="badge badge-success">Verified</span>
+                                    <span class="badge badge-primary">Verified</span>
                                 {% else %}
                                     <span class="badge badge-warning">Not Yet Verified</span>
                                 {% endif %}
@@ -888,7 +888,7 @@
 
                                             {% if latest.issued_fard %}
                                                 <hr>
-                                                <h6 class="text-success citizen-issued-fard-heading">
+                                                <h6 class="text-primary citizen-issued-fard-heading">
                                                     Issued Fard Certificate
                                                 </h6>
 
@@ -978,11 +978,11 @@
                                                     Under Review
                                                 </span>
                                             {% elif latest.status == "approved" %}
-                                                <span class="badge badge-success">
+                                                <span class="badge badge-primary">
                                                     Approved
                                                 </span>
                                             {% elif latest.status == "issued" %}
-                                                <span class="badge badge-success">
+                                                <span class="badge badge-primary">
                                                     Fard Issued
                                                 </span>
                                             {% elif latest.status == "rejected" %}
@@ -1057,7 +1057,7 @@
                                             {% if certificate.is_revoked %}
                                                 <span class="badge badge-danger">Revoked</span>
                                             {% else %}
-                                                <span class="badge badge-success">Not Revoked</span>
+                                                <span class="badge badge-primary">Not Revoked</span>
                                             {% endif %}
                                         </p>
 
