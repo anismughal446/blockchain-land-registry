@@ -1,0 +1,73 @@
+{% extends 'user/base.html' %}
+{% block content %}
+<div class="container-fluid">
+  <div class="mb-4">
+    <h1 class="h3 text-gray-800">Tax &amp; Fee Assessments</h1>
+    <p class="text-muted mb-0">FBR-style breakdown for each purchase offer (demo rates).</p>
+  </div>
+
+  {% for a in assessments %}
+  <div class="card shadow mb-4">
+    <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+      <div>
+        <strong>{{ a.land.address }}</strong>
+        <small class="text-muted d-block">
+          Offer #{{ a.request_id }} &middot;
+          {% if a.request.sender == user %}You are the buyer{% else %}You are the seller{% endif %}
+        </small>
+      </div>
+      <div>
+        {% if a.undervalued %}<span class="badge badge-danger">Undervalued vs FBR</span>{% endif %}
+        {% if a.paid %}<span class="badge badge-primary">Paid</span>{% else %}<span class="badge badge-warning">Unpaid</span>{% endif %}
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="mb-3 d-flex flex-wrap align-items-center">
+        <span class="mr-3">PSID: <code>{{ a.psid }}</code></span>
+        {% if a.paid %}
+          <small class="text-primary"><i class="fas fa-check-circle"></i> Paid {{ a.paid_at|date:"Y-m-d H:i" }}</small>
+        {% else %}
+          <form method="post" action="{% url 'pay-tax-assessment' a.id %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="fas fa-credit-card"></i> Pay via 1Link (demo)
+            </button>
+          </form>
+        {% endif %}
+      </div>
+      <div class="row">
+        <div class="col-md-4 mb-3">
+          <h6 class="font-weight-bold text-primary">Valuation</h6>
+          <table class="table table-sm mb-0">
+            <tr><td>Declared value</td><td class="text-right">{{ a.declared_value|floatformat:"0g" }}</td></tr>
+            <tr><td>FBR value</td><td class="text-right">{{ a.fbr_value|floatformat:"0g" }}</td></tr>
+            <tr><th>Assessed value</th><th class="text-right">{{ a.assessed_value|floatformat:"0g" }}</th></tr>
+          </table>
+        </div>
+        <div class="col-md-4 mb-3">
+          <h6 class="font-weight-bold text-primary">Seller pays</h6>
+          <table class="table table-sm mb-0">
+            <tr><td>CVT</td><td class="text-right">{{ a.cvt|floatformat:"0g" }}</td></tr>
+            <tr><td>Advance tax</td><td class="text-right">{{ a.seller_advance_tax|floatformat:"0g" }}</td></tr>
+            <tr><th>Total</th><th class="text-right">{{ a.total_seller_tax|floatformat:"0g" }}</th></tr>
+          </table>
+        </div>
+        <div class="col-md-4 mb-3">
+          <h6 class="font-weight-bold text-primary">Buyer pays</h6>
+          <table class="table table-sm mb-0">
+            <tr><td>Stamp duty</td><td class="text-right">{{ a.stamp_duty|floatformat:"0g" }}</td></tr>
+            <tr><td>Advance tax</td><td class="text-right">{{ a.buyer_advance_tax|floatformat:"0g" }}</td></tr>
+            <tr><td>Registration fee</td><td class="text-right">{{ a.registration_fee|floatformat:"0g" }}</td></tr>
+            <tr><th>Total</th><th class="text-right">{{ a.total_buyer_tax|floatformat:"0g" }}</th></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <div class="card shadow"><div class="card-body text-center text-muted">
+    No tax assessments yet. They are created automatically when an offer is made.
+  </div></div>
+  {% endfor %}
+</div>
+{% endblock %}

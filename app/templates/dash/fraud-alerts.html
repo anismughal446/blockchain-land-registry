@@ -1,0 +1,26 @@
+{% extends 'dash/base.html' %}
+{% block content %}
+<div class="container-fluid">
+  <h1 class="h3 mb-1">Fraud Alerts</h1>
+  <p class="text-muted mb-4">Rule-based checks (not AI). {{ total }} alert{{ total|pluralize }}.</p>
+
+  <div class="card mb-4"><div class="card-header"><h6 class="m-0 font-weight-bold text-danger">One CNIC, {{ threshold }}+ properties</h6></div>
+  <div class="card-body">{% for m in many %}<div>CNIC <code>{{ m.user__cnic }}</code>: <strong>{{ m.n }}</strong> properties</div>
+  {% empty %}<span class="text-muted">None.</span>{% endfor %}</div></div>
+
+  <div class="card mb-4"><div class="card-header"><h6 class="m-0 font-weight-bold text-danger">Open offers on mortgaged land</h6></div>
+  <div class="card-body">{% for o in mortgaged %}<div>{{ o.land.address }} &middot; buyer {{ o.sender.username }} &middot; offer {{ o.amount }}</div>
+  {% empty %}<span class="text-muted">None.</span>{% endfor %}</div></div>
+
+  <div class="card mb-4"><div class="card-header"><h6 class="m-0 font-weight-bold text-danger">Open offers under a court restriction</h6></div>
+  <div class="card-body">{% for o in court %}<div>{{ o.land.address }} &middot; buyer {{ o.sender.username }}</div>
+  {% empty %}<span class="text-muted">None.</span>{% endfor %}</div></div>
+
+  <div class="card mb-4"><div class="card-header"><h6 class="m-0 font-weight-bold text-danger">Undervalued offers (latest 20)</h6></div>
+  <div class="card-body"><div class="table-responsive"><table class="table table-sm">
+  <thead><tr><th>Property</th><th>Declared</th><th>FBR value</th><th>PSID</th></tr></thead><tbody>
+  {% for a in under %}<tr><td>{{ a.land.address }}</td><td>{{ a.declared_value|floatformat:"0g" }}</td><td>{{ a.fbr_value|floatformat:"0g" }}</td><td><code>{{ a.psid }}</code></td></tr>
+  {% empty %}<tr><td colspan="4" class="text-muted">None.</td></tr>{% endfor %}
+  </tbody></table></div></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,393 @@
+{% extends "dash/base.html" %}
+
+{% block content %}
+<style>
+.monitoring-page {
+    padding: 8px 4px 30px;
+    color: #243650;
+}
+.monitoring-header {
+    background: linear-gradient(120deg, #102b59, #2563c7);
+    color: #fff;
+    border-radius: 12px;
+    padding: 25px 28px;
+    margin-bottom: 24px;
+    box-shadow: 0 6px 20px rgba(20, 55, 105, .16);
+}
+.monitoring-header h1 {
+    font-size: 25px;
+    font-weight: 700;
+    margin: 0 0 8px;
+}
+.monitoring-header p {
+    margin: 0;
+    color: #e2eaf8;
+}
+.monitoring-status {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: rgba(255,255,255,.16);
+    font-size: 12px;
+    font-weight: 700;
+}
+.monitoring-section-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #173b78;
+    margin: 25px 0 13px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #dce5f2;
+}
+.monitoring-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 14px;
+}
+.monitoring-card {
+    background: #fff;
+    border: 1px solid #e1e9f4;
+    border-left: 4px solid #2563c7;
+    border-radius: 9px;
+    padding: 17px;
+    box-shadow: 0 3px 12px rgba(20, 50, 90, .05);
+    min-width: 0;
+}
+.monitoring-card small {
+    display: block;
+    color: #718096;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+.monitoring-card strong {
+    display: block;
+    color: #173b78;
+    font-size: 25px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.monitoring-card .metric-note {
+    display: block;
+    margin-top: 7px;
+    color: #8794a8;
+    font-size: 11px;
+}
+.monitoring-card.status-good { border-left-color: #2563c7; }
+.monitoring-card.status-warning { border-left-color: #d69e2e; }
+.monitoring-card.status-danger { border-left-color: #c53030; }
+.monitoring-panel {
+    background: #fff;
+    border: 1px solid #e1e9f4;
+    border-radius: 10px;
+    padding: 18px;
+    margin-top: 15px;
+    box-shadow: 0 3px 12px rgba(20, 50, 90, .04);
+    overflow-x: auto;
+}
+.monitoring-panel h3 {
+    color: #173b78;
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 14px;
+}
+.monitoring-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.monitoring-table th, .monitoring-table td {
+    padding: 10px 9px;
+    text-align: left;
+    border-bottom: 1px solid #edf1f7;
+}
+.monitoring-table th {
+    color: #536782;
+    background: #f3f6fc;
+    font-weight: 700;
+}
+.monitoring-empty {
+    color: #8794a8;
+    padding: 12px 0;
+    font-size: 13px;
+}
+.monitoring-note {
+    margin-top: 18px;
+    padding: 13px 16px;
+    border-radius: 8px;
+    background: #edf4ff;
+    border: 1px solid #d5e4fb;
+    color: #284b7a;
+    font-size: 12px;
+}
+@media(max-width: 600px) {
+    .monitoring-header { padding: 20px; }
+    .monitoring-header h1 { font-size: 21px; }
+    .monitoring-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .monitoring-card { padding: 12px; }
+    .monitoring-card strong { font-size: 21px; }
+}
+</style>
+
+<div class="container-fluid monitoring-page">
+
+    <section class="monitoring-header">
+        <h1><i class="fas fa-chart-line"></i> System Monitoring Dashboard</h1>
+        <p>Pakistan Land Records — central operational overview</p>
+        <span class="monitoring-status">
+            {% if database_ok %}
+                <i class="fas fa-check-circle"></i> Database Connected
+            {% else %}
+                <i class="fas fa-exclamation-circle"></i> Database Unavailable
+            {% endif %}
+        </span>
+    </section>
+
+    <h2 class="monitoring-section-title">System & User Accounts</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card {% if database_ok %}status-good{% else %}status-danger{% endif %}">
+            <small>Database</small>
+            <strong>{{ database_status }}</strong>
+        </div>
+        <div class="monitoring-card"><small>Total Users</small><strong>{{ total_users }}</strong></div>
+        <div class="monitoring-card status-good"><small>Active Users</small><strong>{{ active_users }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Inactive Users</small><strong>{{ inactive_users }}</strong></div>
+        <div class="monitoring-card"><small>System Administrators</small><strong>{{ superusers }}</strong></div>
+        <div class="monitoring-card"><small>Role Groups</small><strong>{{ role_groups|length }}</strong></div>
+        <div class="monitoring-card"><small>Active Government Assignments</small><strong>{{ government_assignments }}</strong></div>
+        <div class="monitoring-card"><small>Active Bank Assignments</small><strong>{{ bank_assignments }}</strong></div>
+    </div>
+
+    <h2 class="monitoring-section-title">Land Records</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>Total Land Records</small><strong>{{ total_land }}</strong></div>
+        <div class="monitoring-card status-good"><small>Verified Land</small><strong>{{ verified_land }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Unverified Land</small><strong>{{ unverified_land }}</strong></div>
+        <div class="monitoring-card"><small>Transfer History</small><strong>{{ transfer_history }}</strong></div>
+        <div class="monitoring-card"><small>Official Land Records</small><strong>{{ official_records }}</strong></div>
+        <div class="monitoring-card"><small>Government Verified Records</small><strong>{{ verified_official_records }}</strong></div>
+        <div class="monitoring-card"><small>Government Parcels</small><strong>{{ government_parcels }}</strong></div>
+        <div class="monitoring-card"><small>Verified Parcels</small><strong>{{ verified_parcels }}</strong></div>
+        <div class="monitoring-card"><small>Current Parcel Ownerships</small><strong>{{ current_ownerships }}</strong></div>
+    </div>
+
+    <h2 class="monitoring-section-title">Government Workflow</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>Total Cases</small><strong>{{ workflow_total }}</strong></div>
+        <div class="monitoring-card status-warning"><small>In Review</small><strong>{{ workflow_pending }}</strong></div>
+        <div class="monitoring-card status-good"><small>Approved</small><strong>{{ workflow_approved }}</strong></div>
+        <div class="monitoring-card status-danger"><small>Rejected</small><strong>{{ workflow_rejected }}</strong></div>
+        <div class="monitoring-card"><small>Returned</small><strong>{{ workflow_returned }}</strong></div>
+        <div class="monitoring-card"><small>Workflow Events</small><strong>{{ workflow_events }}</strong></div>
+    </div>
+
+    <h2 class="monitoring-section-title">Fard Services</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>Fard Requests</small><strong>{{ fard_requests }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Pending Requests</small><strong>{{ fard_pending }}</strong></div>
+        <div class="monitoring-card"><small>Under Review</small><strong>{{ fard_under_review }}</strong></div>
+        <div class="monitoring-card status-good"><small>Fards Issued</small><strong>{{ fards_issued }}</strong></div>
+        <div class="monitoring-card"><small>Verified Fards</small><strong>{{ fards_verified }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Revoked Fards</small><strong>{{ fards_revoked }}</strong></div>
+        <div class="monitoring-card"><small>Fard Audit Logs</small><strong>{{ fard_audit_logs }}</strong></div>
+    </div>
+
+    <h2 class="monitoring-section-title">Court, Tax, Banking & FBR</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>Court Cases</small><strong>{{ court_cases }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Legal Holds</small><strong>{{ court_legal_holds }}</strong></div>
+        <div class="monitoring-card"><small>Court Orders</small><strong>{{ court_orders }}</strong></div>
+        <div class="monitoring-card"><small>Unverified Court Orders</small><strong>{{ unverified_court_orders }}</strong></div>
+        <div class="monitoring-card"><small>Court Audit Logs</small><strong>{{ court_audit_logs }}</strong></div>
+        <div class="monitoring-card"><small>Tax Assessments</small><strong>{{ tax_assessments }}</strong></div>
+        <div class="monitoring-card status-good"><small>Tax Paid</small><strong>{{ tax_paid }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Tax Unpaid</small><strong>{{ tax_unpaid }}</strong></div>
+        <div class="monitoring-card"><small>Active Mortgages</small><strong>{{ mortgages_active }}</strong></div>
+        <div class="monitoring-card"><small>Released Mortgages</small><strong>{{ mortgages_released }}</strong></div>
+        <div class="monitoring-card"><small>FBR Clearances</small><strong>{{ fbr_clearances }}</strong></div>
+        <div class="monitoring-card status-warning"><small>FBR Flagged</small><strong>{{ fbr_flagged }}</strong></div>
+        <div class="monitoring-card status-good"><small>FBR Clear</small><strong>{{ fbr_clear }}</strong></div>
+    </div>
+
+    <h2 class="monitoring-section-title">Blockchain Reconciliation</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>Total Incidents</small><strong>{{ reconciliation_total }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Pending</small><strong>{{ reconciliation_pending }}</strong></div>
+        <div class="monitoring-card"><small>Under Review</small><strong>{{ reconciliation_review }}</strong></div>
+        <div class="monitoring-card status-good"><small>Resolved</small><strong>{{ reconciliation_resolved }}</strong></div>
+        <div class="monitoring-card status-danger"><small>Rejected</small><strong>{{ reconciliation_rejected }}</strong></div>
+        <div class="monitoring-card"><small>Reconciliation Events</small><strong>{{ reconciliation_events }}</strong></div>
+        <div class="monitoring-card status-warning">
+            <small>Live Blockchain RPC</small>
+            <strong>{{ blockchain_status }}</strong>
+            <span class="metric-note">Not currently probed</span>
+        </div>
+    </div>
+
+    <h2 class="monitoring-section-title">Central Alerts & Review</h2>
+    <div class="monitoring-grid">
+        <div class="monitoring-card"><small>All Alerts</small><strong>{{ central_alert_total }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Open</small><strong>{{ central_alert_open }}</strong></div>
+        <div class="monitoring-card status-warning"><small>Under Review</small><strong>{{ central_alert_review }}</strong></div>
+        <div class="monitoring-card status-good"><small>Resolved</small><strong>{{ central_alert_resolved }}</strong></div>
+        <div class="monitoring-card"><small>Dismissed</small><strong>{{ central_alert_dismissed }}</strong></div>
+        <div class="monitoring-card status-danger"><small>High / Critical Active</small><strong>{{ central_alert_high }}</strong></div>
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>All Central Alerts</h3>
+        {% if central_alerts %}
+        <table class="monitoring-table">
+            <thead>
+                <tr>
+                    <th>Created</th>
+                    <th>Severity</th>
+                    <th>Category</th>
+                    <th>Alert</th>
+                    <th>Property / Survey</th>
+                    <th>CNIC (Masked)</th>
+                    <th>Status</th>
+                    <th>Assigned Reviewer</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for alert in central_alerts %}
+                <tr>
+                    <td>{{ alert.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ alert.get_severity_display }}</td>
+                    <td>{{ alert.get_category_display }}</td>
+                    <td>
+                        <strong>{{ alert.title }}</strong><br>
+                        {{ alert.description|truncatechars:180 }}
+                    </td>
+                    <td>
+                        {% if alert.land %}
+                            Land #{{ alert.land_id }}<br>
+                        {% endif %}
+                        {{ alert.survey_no_snapshot|default:"—" }}
+                    </td>
+                    <td>{{ alert.cnic_masked|default:"—" }}</td>
+                    <td>{{ alert.get_status_display }}</td>
+                    <td>{{ alert.assigned_to|default:"Unassigned" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+            <p class="monitoring-empty">No central alerts have been recorded yet.</p>
+        {% endif %}
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>Central Alert History (Latest 20 Events)</h3>
+        {% if recent_central_alert_events %}
+        <table class="monitoring-table">
+            <thead>
+                <tr><th>Time</th><th>Alert</th><th>Action</th><th>Status Change</th><th>Actor</th><th>Remarks</th></tr>
+            </thead>
+            <tbody>
+            {% for event in recent_central_alert_events %}
+                <tr>
+                    <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ event.alert.title }}</td>
+                    <td>{{ event.get_action_display }}</td>
+                    <td>{{ event.previous_status|default:"—" }} → {{ event.new_status|default:"—" }}</td>
+                    <td>{{ event.actor|default:"System" }}</td>
+                    <td>{{ event.remarks|default:"—"|truncatechars:120 }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+            <p class="monitoring-empty">No alert history events have been recorded yet.</p>
+        {% endif %}
+    </div>
+
+    <h2 class="monitoring-section-title">Recent Activity</h2>
+
+    <div class="monitoring-panel">
+        <h3>Government Workflow Events</h3>
+        {% if recent_workflow_events %}
+        <table class="monitoring-table">
+            <thead><tr><th>Time</th><th>Workflow</th><th>Action</th><th>Actor</th></tr></thead>
+            <tbody>
+            {% for event in recent_workflow_events %}
+                <tr>
+                    <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ event.workflow }}</td>
+                    <td>{{ event.action }}</td>
+                    <td>{{ event.actor|default:"System" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="monitoring-empty">No workflow events recorded.</p>{% endif %}
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>Blockchain Reconciliation Events</h3>
+        {% if recent_reconciliation_events %}
+        <table class="monitoring-table">
+            <thead><tr><th>Time</th><th>Incident</th><th>Action</th><th>Actor</th></tr></thead>
+            <tbody>
+            {% for event in recent_reconciliation_events %}
+                <tr>
+                    <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ event.incident }}</td>
+                    <td>{{ event.action }}</td>
+                    <td>{{ event.actor|default:"System" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="monitoring-empty">No reconciliation events recorded.</p>{% endif %}
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>Recent Fard Audit Activity</h3>
+        {% if recent_fard_audits %}
+        <table class="monitoring-table">
+            <thead><tr><th>Time</th><th>Fard</th><th>Action</th><th>Performed By</th></tr></thead>
+            <tbody>
+            {% for event in recent_fard_audits %}
+                <tr>
+                    <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ event.fard }}</td>
+                    <td>{{ event.action }}</td>
+                    <td>{{ event.performed_by|default:"System" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="monitoring-empty">No Fard audit activity recorded.</p>{% endif %}
+    </div>
+
+    <div class="monitoring-panel">
+        <h3>Recent Court Order Audit Activity</h3>
+        {% if recent_court_audits %}
+        <table class="monitoring-table">
+            <thead><tr><th>Time</th><th>Court Order</th><th>Action</th><th>Performed By</th></tr></thead>
+            <tbody>
+            {% for event in recent_court_audits %}
+                <tr>
+                    <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>{{ event.court_order }}</td>
+                    <td>{{ event.action }}</td>
+                    <td>{{ event.performed_by|default:"System" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="monitoring-empty">No court audit activity recorded.</p>{% endif %}
+    </div>
+
+    <div class="monitoring-note">
+        <strong>Monitoring limitations:</strong>
+        {{ blockchain_note }}
+        CPU, RAM and disk usage are not currently instrumented on this dashboard.
+        This page reports application/database records, not live server or blockchain-node health.
+    </div>
+
+</div>
+{% endblock %}

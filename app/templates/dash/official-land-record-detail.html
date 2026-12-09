@@ -1,0 +1,594 @@
+{% extends "dash/base.html" %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">
+                Official Land Record
+            </h1>
+
+            <p class="mb-0 text-muted">
+                Government-maintained land record details.
+            </p>
+        </div>
+
+        <a
+            href="{% url 'government-land-records' %}"
+            class="btn btn-sm btn-secondary"
+        >
+            <i class="fas fa-arrow-left"></i>
+            Back to Records
+        </a>
+
+    </div>
+
+
+    <!-- Record Identity -->
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Record Identity
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-md-6 mb-3">
+                    <strong>Official Record No.</strong>
+                    <div class="text-primary">
+                        {{ record.official_record_no }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Status</strong>
+                    <div>
+                        {{ record.get_status_display }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Khasra No.</strong>
+                    <div>
+                        {{ record.khasra_no|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Khata No.</strong>
+                    <div>
+                        {{ record.khata_no|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Khatoni No.</strong>
+                    <div>
+                        {{ record.khatoni_no|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Mouza</strong>
+                    <div>
+                        {{ record.mouza|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Tehsil</strong>
+                    <div>
+                        {{ record.tehsil|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>District</strong>
+                    <div>
+                        {{ record.district|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Province</strong>
+                    <div>
+                        {{ record.province|default:"—" }}
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Land Type</strong>
+                    <div>
+                        {{ record.land_type|default:"—" }}
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Administrative Area -->
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Administrative Area
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            {% if record.administrative_area %}
+
+                <div class="row">
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Area Name</strong>
+                        <div>
+                            {{ record.administrative_area.name }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Area Type</strong>
+                        <div>
+                            {{ record.administrative_area.get_area_type_display }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Area Code</strong>
+                        <div>
+                            {{ record.administrative_area.code }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Source</strong>
+                        <div>
+                            {{ record.administrative_area.source|default:"—" }}
+                        </div>
+                    </div>
+
+                </div>
+
+            {% else %}
+
+                <p class="text-muted mb-0">
+                    No administrative area has been linked to this record.
+                </p>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+
+    <!-- Linked Land Application -->
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Linked Land Record
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            {% if record.land %}
+
+                <div class="row">
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Land ID</strong>
+                        <div>
+                            {{ record.land.id }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Survey No.</strong>
+                        <div>
+                            {{ record.land.survey_no|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Address</strong>
+                        <div>
+                            {{ record.land.address|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Area</strong>
+                        <div>
+                            {{ record.land.area|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Price</strong>
+                        <div>
+                            {{ record.land.price|default:"—" }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <strong>Owner Username</strong>
+                        <div>
+                            {{ record.land.user.username|default:"—" }}
+                        </div>
+                    </div>
+
+                </div>
+
+            {% else %}
+
+                <p class="text-muted mb-0">
+                    No linked application land record found.
+                </p>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+
+    <!-- Government Verification -->
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Government Verification
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row">
+
+                <div class="col-md-6 mb-3">
+
+                    <strong>Government Verified</strong>
+
+                    <div class="mt-1">
+
+                        {% if record.government_verified %}
+
+                            <span class="badge badge-primary">
+                                <i class="fas fa-check"></i>
+                                Verified
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge badge-warning">
+                                Not Verified
+                            </span>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+                <div class="col-md-6 mb-3">
+
+                    <strong>Verification Date</strong>
+
+                    <div>
+                        {{ record.verification_date|default:"Not recorded" }}
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Verification Action -->
+
+    {% if can_manage_record and record.status == "active" and not record.government_verified %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Verify Official Record
+            </h6>
+        </div>
+
+        <div class="card-body">
+            <p>
+                Confirm that the official record has been checked against the
+                relevant government source before verification.
+            </p>
+
+            <form
+                method="post"
+                action="{% url 'government-official-land-record-action' record.pk %}"
+            >
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify">
+
+                <div class="form-group">
+                    <label for="verification-reason">
+                        Verification Reason
+                    </label>
+                    <textarea
+                        class="form-control"
+                        id="verification-reason"
+                        name="reason"
+                        rows="3"
+                        minlength="10"
+                        maxlength="1000"
+                        required
+                    ></textarea>
+                    <small class="form-text text-muted">
+                        Enter 10 to 1000 characters explaining the verification.
+                    </small>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-check"></i>
+                    Verify Official Record
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+
+    <!-- Official Record Status Management -->
+
+    {% if can_manage_record and record.status != "transferred" %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Manage Official Record Status
+            </h6>
+        </div>
+
+        <div class="card-body">
+            <p>
+                Current Status:
+                <strong>{{ record.get_status_display }}</strong>
+            </p>
+
+            <p class="text-muted">
+                Every status change requires a reason and is permanently
+                recorded in the official record audit history.
+            </p>
+
+            {% if record.status == "active" %}
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="block">
+
+                            <div class="form-group">
+                                <label for="block-reason">Reason for Blocking</label>
+                                <textarea class="form-control"
+                                          id="block-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-danger">
+                                <i class="fas fa-ban"></i> Block Record
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="dispute">
+
+                            <div class="form-group">
+                                <label for="dispute-reason">Reason for Dispute</label>
+                                <textarea class="form-control"
+                                          id="dispute-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-exclamation-triangle"></i> Mark Disputed
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            {% elif record.status == "blocked" %}
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="dispute">
+
+                            <div class="form-group">
+                                <label for="dispute-reason">Reason for Dispute</label>
+                                <textarea class="form-control"
+                                          id="dispute-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-exclamation-triangle"></i> Mark Disputed
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <form method="post"
+                              action="{% url 'government-official-land-record-action' record.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="activate">
+
+                            <div class="form-group">
+                                <label for="activate-reason">Reason for Reactivation</label>
+                                <textarea class="form-control"
+                                          id="activate-reason"
+                                          name="reason"
+                                          rows="3"
+                                          minlength="10"
+                                          maxlength="1000"
+                                          required></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-secondary">
+                                <i class="fas fa-undo"></i> Reactivate Record
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            {% elif record.status == "disputed" %}
+                <form method="post"
+                      action="{% url 'government-official-land-record-action' record.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="activate">
+
+                    <div class="form-group">
+                        <label for="activate-reason">Reason for Reactivation</label>
+                        <textarea class="form-control"
+                                  id="activate-reason"
+                                  name="reason"
+                                  rows="3"
+                                  minlength="10"
+                                  maxlength="1000"
+                                  required></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-secondary">
+                        <i class="fas fa-undo"></i> Reactivate Record
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+
+    <!-- Audit History -->
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Official Record Audit History
+            </h6>
+        </div>
+
+        <div class="card-body">
+            {% if audit_logs %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm">
+                        <thead>
+                            <tr>
+                                <th>Date / Time</th>
+                                <th>Action</th>
+                                <th>Officer</th>
+                                <th>Reason</th>
+                                <th>Status</th>
+                                <th>Source Reference</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in audit_logs %}
+                            <tr>
+                                <td>{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+                                <td>{{ log.get_action_display }}</td>
+                                <td>
+                                    {% if log.performed_by %}
+                                        {{ log.performed_by.get_username }}
+                                    {% else %}
+                                        System / unavailable
+                                    {% endif %}
+                                </td>
+                                <td>{{ log.reason|linebreaksbr }}</td>
+                                <td>
+                                    {{ log.previous_status|default:"—" }}
+                                    &rarr;
+                                    {{ log.new_status|default:"—" }}
+                                </td>
+                                <td>{{ log.source_reference|default:"—" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted mb-0">
+                    No audit history is available for this record.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+
+
+    <!-- Remarks -->
+
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Official Remarks
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            {% if record.remarks %}
+
+                <p class="mb-0">
+                    {{ record.remarks|linebreaksbr }}
+                </p>
+
+            {% else %}
+
+                <p class="text-muted mb-0">
+                    No official remarks have been recorded.
+                </p>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

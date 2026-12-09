@@ -1,109 +1,471 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
-{% load static %}
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pakistan Land Records — secure land registry portal">
+    <title>Sign In | Pakistan Land Records</title>
 
-    <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <meta name="description" content="">
-    <meta name="author" content="">
-
-    <title>SB Admin 2 - Login</title>
-
-    <!-- Custom fonts for this template-->
-    <link href="{% static 'dash/vendor/fontawesome-free/css/all.min.css' %}" rel="stylesheet" type="text/css">
-    <link
-        href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i"
-        rel="stylesheet">
-
-    <!-- Custom styles for this template-->
+    <link href="{% static 'dash/vendor/fontawesome-free/css/all.min.css' %}" rel="stylesheet">
     <link href="{% static 'dash/css/sb-admin-2.min.css' %}" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/pk-theme.css' %}">
 
+    <style>
+        :root {
+            --blue: #2878c7;
+            --blue-dark: #15549a;
+            --blue-light: #eaf4ff;
+            --text: #20334b;
+            --muted: #718096;
+            --border: #dce7f2;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            padding: 28px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #dceeff, #f4f9ff 55%, #d7eaff);
+            font-family: "Segoe UI", Arial, sans-serif;
+            color: var(--text);
+        }
+
+        .login-shell {
+            width: 100%;
+            max-width: 1120px;
+            min-height: 650px;
+            display: grid;
+            grid-template-columns: 0.92fr 1.08fr;
+            background: #fff;
+            border-radius: 22px;
+            overflow: hidden;
+            box-shadow: 0 22px 65px rgba(31, 76, 126, .17);
+        }
+
+        .brand-panel {
+            position: relative;
+            min-height: 650px;
+            padding: 42px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            color: #fff;
+            background:
+                linear-gradient(180deg, rgba(12, 54, 102, .35), rgba(10, 45, 91, .88)),
+                url("{% static 'dash/img/banner.png' %}") center center / cover no-repeat;
+        }
+
+        .brand-logo {
+            width: 54px;
+            height: 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255,255,255,.5);
+            border-radius: 15px;
+            background: rgba(255,255,255,.16);
+            font-size: 25px;
+        }
+
+        .brand-copy h1 {
+            color: #fff;
+            font-size: 2.25rem;
+            line-height: 1.2;
+            font-weight: 800;
+            margin-bottom: 16px;
+        }
+
+        .brand-copy p {
+            max-width: 390px;
+            color: #e5f2ff;
+            font-size: 1rem;
+            line-height: 1.8;
+            margin: 0;
+        }
+
+        .brand-footer {
+            color: #d7eaff;
+            font-size: .82rem;
+        }
+
+        .form-panel {
+            padding: 42px 46px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .mobile-brand { display: none; }
+
+        .eyebrow {
+            color: var(--blue);
+            font-size: .76rem;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
+        .page-title {
+            margin: 7px 0 5px;
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: #1c3553;
+        }
+
+        .page-subtitle {
+            color: var(--muted);
+            font-size: .92rem;
+            margin-bottom: 25px;
+        }
+
+        .section-title {
+            color: #344b65;
+            font-size: .88rem;
+            font-weight: 750;
+            margin-bottom: 5px;
+        }
+
+        .section-hint {
+            color: var(--muted);
+            font-size: .78rem;
+            margin-bottom: 13px;
+        }
+
+        .portal-choice-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 9px;
+            margin-bottom: 13px;
+        }
+
+        .portal-choice {
+            min-width: 0;
+            min-height: 75px;
+            padding: 9px 4px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            background: #fff;
+            color: #52677f;
+            cursor: pointer;
+            transition: .18s ease;
+        }
+
+        .portal-choice:hover {
+            border-color: #78afe8;
+            background: #f5faff;
+            transform: translateY(-2px);
+        }
+
+        .portal-choice:focus-visible {
+            outline: 3px solid #a8d2ff;
+            outline-offset: 2px;
+        }
+
+        .portal-choice.is-selected {
+            border: 2px solid var(--blue);
+            background: var(--blue-light);
+            color: var(--blue-dark);
+            padding: 8px 3px;
+            box-shadow: 0 3px 10px rgba(40,120,199,.12);
+        }
+
+        .portal-icon { font-size: 1.15rem; }
+        .portal-name {
+            font-size: .69rem;
+            font-weight: 750;
+            line-height: 1.15;
+            text-align: center;
+        }
+
+        .staff-note {
+            color: #718096;
+            font-size: .73rem;
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 7px;
+            color: #344b65;
+            font-size: .82rem;
+            font-weight: 700;
+        }
+
+        .input-wrap { position: relative; }
+
+        .form-control {
+            height: 48px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: var(--text);
+            font-size: .9rem;
+        }
+
+        .form-control:focus {
+            border-color: #6da9e5;
+            box-shadow: 0 0 0 .2rem rgba(40,120,199,.12);
+        }
+
+        .password-input { padding-right: 46px; }
+
+        .password-toggle {
+            position: absolute;
+            top: 0;
+            right: 5px;
+            width: 40px;
+            height: 48px;
+            border: 0;
+            background: transparent;
+            color: #718096;
+            cursor: pointer;
+        }
+
+        .login-button {
+            width: 100%;
+            min-height: 49px;
+            margin-top: 5px;
+            border: 0;
+            border-radius: 10px;
+            background: linear-gradient(110deg, #2878c7, #15549a);
+            color: #fff;
+            font-size: .95rem;
+            font-weight: 750;
+            box-shadow: 0 6px 15px rgba(40,120,199,.2);
+            transition: .2s ease;
+        }
+
+        .login-button:hover {
+            background: linear-gradient(110deg, #206bb5, #104781);
+            transform: translateY(-1px);
+        }
+
+        .account-link {
+            margin-top: 19px;
+            text-align: center;
+            color: var(--muted);
+            font-size: .85rem;
+        }
+
+        .account-link a {
+            color: var(--blue-dark);
+            font-weight: 750;
+            text-decoration: none;
+        }
+
+        .account-link a:hover { text-decoration: underline; }
+
+        .alert {
+            border-radius: 9px;
+            font-size: .84rem;
+            padding: 10px 13px;
+        }
+
+        .field-errors {
+            color: #c0392b;
+            font-size: .78rem;
+            margin-top: 5px;
+        }
+
+        @media (max-width: 850px) {
+            .login-shell { max-width: 620px; grid-template-columns: 1fr; }
+            .brand-panel { display: none; }
+            .form-panel { padding: 35px 38px; }
+            .mobile-brand {
+                display: block;
+                margin-bottom: 24px;
+                color: var(--blue-dark);
+            }
+            .mobile-brand i { font-size: 1.7rem; margin-right: 8px; }
+            .mobile-brand span { font-weight: 800; font-size: 1rem; }
+        }
+
+        @media (max-width: 480px) {
+            body { padding: 12px; align-items: flex-start; }
+            .login-shell { border-radius: 16px; margin: 8px 0; }
+            .form-panel { padding: 27px 20px; }
+            .page-title { font-size: 1.55rem; }
+            .portal-choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+            .portal-choice { min-height: 70px; }
+            .portal-name { font-size: .68rem; }
+        }
+    </style>
 </head>
 
-<body class="bg-gradient-primary">
+<body>
+<div class="login-shell">
 
-    <div class="container">
+    <section class="brand-panel" aria-label="Pakistan Land Records">
+        <div class="brand-logo"><i class="fas fa-landmark"></i></div>
+        <div class="brand-copy">
+            <h1>Pakistan<br>Land Records</h1>
+            <p>A secure and transparent digital platform for land registration, ownership records and government verification.</p>
+        </div>
+        <div class="brand-footer">
+            <i class="fas fa-shield-alt mr-2"></i> Secure Land Record Management
+        </div>
+    </section>
 
-        <!-- Outer Row -->
-        <div class="row justify-content-center">
-
-            <div class="col-xl-10 col-lg-12 col-md-9">
-
-                <div class="card o-hidden border-0 shadow-lg my-5">
-                    <div class="card-body p-0">
-                        <!-- Nested Row within Card Body -->
-                        <div class="row">
-                            <div class="col-lg-6 d-none d-lg-block" style="background: url('{% static 'dash/img/banner.png' %}');background-position: center;background-size: cover;"></div>
-                            <div class="col-lg-6">
-                                <div class="p-5">
-                                    <div class="text-center">
-                                        <h1 class="h4 text-gray-900 mb-4">Welcome Back!</h1>
-                                    </div>
-                                    <form class="user" method="post" accept="{% url 'login' %}">
-                                        {% csrf_token %}
-                                        <div class="form-group">
-                                            <input type="text"
-                                                    class="form-control form-control-user"
-                                                    placeholder="Enter your username"
-                                                    name="username"
-                                                    autocapitalize="none"
-                                                    autocomplete="Username"
-                                                    maxlength="150"
-                                                    id="id_username"
-                                                    required autofocus>
-                                            {{ form.username.errors }}
-                                        </div>
-                                        <div class="form-group">
-                                            <input type="password"
-                                                    class="form-control form-control-user"
-                                                    placeholder="Enter your password"
-                                                    aria-describedby="basic-addon1"
-                                                    name="password"
-                                                    autocomplete="current-password"
-                                                    id="id_password"
-                                                    required />
-                                            {{ form.password.errors }}
-                                        </div>
-                                        <button type="submit" class="btn btn-primary btn-user btn-block">
-                                            Login
-                                        </button>
-                                        <hr>
-                                        {% if form.errors %}
-                                        {% include 'partials/error.html' with form=form%}
-                                        {%endif%}
-                                        
-                                    </form>
-                                    <hr>
-                                    <div class="text-center" hidden>
-                                        <a class="small" href="forgot-password.html">Forgot Password?</a>
-                                    </div>
-                                    <div class="text-center">
-                                        <a class="small" href="{% url 'register' %}">Create an Account!</a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
+    <main class="form-panel">
+        <div class="mobile-brand">
+            <i class="fas fa-landmark"></i><span>Pakistan Land Records</span>
         </div>
 
-    </div>
+        <div class="eyebrow">Account Access</div>
+        <h2 class="page-title">Welcome Back</h2>
+        <p class="page-subtitle">Sign in to continue to your land records portal.</p>
 
-    <!-- Bootstrap core JavaScript-->
-    <script src="{% static 'dash/vendor/jquery/jquery.min.js' %}"></script>
-    <script src="{% static 'dash/vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }}" role="alert">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
 
-    <!-- Core plugin JavaScript-->
-    <script src="{% static 'dash/vendor/jquery-easing/jquery.easing.min.js' %}"></script>
+        <form method="post" action="{% url 'login' %}" class="user">
+            {% csrf_token %}
+            <input type="hidden" name="portal" id="selectedPortal" value="citizen">
 
-    <!-- Custom scripts for all pages-->
-    <script src="{% static 'dash/js/sb-admin-2.min.js' %}"></script>
+            <div class="section-title">Choose Your Portal</div>
+            <div class="section-hint">Select the portal associated with your account.</div>
 
+            <div class="portal-choice-grid" id="portal-choice-grid">
+                <button type="button" class="portal-choice is-selected" data-portal="citizen" aria-pressed="true">
+                    <span class="portal-icon"><i class="fas fa-user"></i></span><span class="portal-name">Citizen</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="patwari" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-map-marked-alt"></i></span><span class="portal-name">Patwari</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="kanungo" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-clipboard-check"></i></span><span class="portal-name">Kanungo</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="tehsildar" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-landmark"></i></span><span class="portal-name">Tehsildar</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="government-officer" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-building"></i></span><span class="portal-name">Govt Officer</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="registrar" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-file-signature"></i></span><span class="portal-name">Land Registrar</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="fard" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-file-alt"></i></span><span class="portal-name">Fard Officer</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="auditor" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-search"></i></span><span class="portal-name">Auditor</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="inspector" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-clipboard-list"></i></span><span class="portal-name">Inspector</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="bank" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-university"></i></span><span class="portal-name">Bank Officer</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="fbr" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-chart-bar"></i></span><span class="portal-name">FBR Officer</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="judge" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-gavel"></i></span><span class="portal-name">Judge</span>
+                </button>
+                <button type="button" class="portal-choice" data-portal="admin" aria-pressed="false">
+                    <span class="portal-icon"><i class="fas fa-user-shield"></i></span><span class="portal-name">System Admin</span>
+                </button>
+            </div>
+
+            <div class="staff-note">
+                <i class="fas fa-info-circle mr-1"></i>
+                Staff portals require an authorized account and, where applicable, an active jurisdiction assignment.
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_username">Username</label>
+                <input type="text" class="form-control" name="username"
+                       id="id_username" placeholder="Enter your username"
+                       autocapitalize="none" autocomplete="username"
+                       maxlength="150" required autofocus>
+                {% if form.username.errors %}
+                    <div class="field-errors">{{ form.username.errors }}</div>
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_password">Password</label>
+                <div class="input-wrap">
+                    <input type="password" class="form-control password-input"
+                           name="password" id="id_password"
+                           placeholder="Enter your password"
+                           autocomplete="current-password" required>
+                    <button type="button" class="password-toggle" id="togglePassword"
+                            aria-label="Show password" title="Show password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+                {% if form.password.errors %}
+                    <div class="field-errors">{{ form.password.errors }}</div>
+                {% endif %}
+            </div>
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+            {% if form.errors and not form.non_field_errors %}
+                {% include 'partials/error.html' with form=form %}
+            {% endif %}
+
+            <button type="submit" class="login-button">
+                <i class="fas fa-sign-in-alt mr-2"></i> Sign In
+            </button>
+        </form>
+
+        <div class="account-link">
+            Don't have an account? <a href="{% url 'register' %}">Create an Account</a>
+        </div>
+    </main>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const cards = document.querySelectorAll(".portal-choice");
+    const selected = document.getElementById("selectedPortal");
+
+    cards.forEach(function (card) {
+        card.addEventListener("click", function () {
+            cards.forEach(function (other) {
+                other.classList.remove("is-selected");
+                other.setAttribute("aria-pressed", "false");
+            });
+            card.classList.add("is-selected");
+            card.setAttribute("aria-pressed", "true");
+            selected.value = card.dataset.portal;
+        });
+    });
+
+    const toggle = document.getElementById("togglePassword");
+    const password = document.getElementById("id_password");
+
+    toggle.addEventListener("click", function () {
+        const isHidden = password.type === "password";
+        password.type = isHidden ? "text" : "password";
+        toggle.innerHTML = isHidden
+            ? '<i class="fas fa-eye-slash"></i>'
+            : '<i class="fas fa-eye"></i>';
+        toggle.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+        toggle.title = isHidden ? "Hide password" : "Show password";
+    });
+});
+</script>
 </body>
-
 </html>

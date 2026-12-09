@@ -1,0 +1,172 @@
+{% extends "dash/base.html" %}
+
+{% block title %}Court Case Details{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">Court Case Details</h1>
+            <p class="text-muted mb-0">
+                Case information, court orders and verification audit history.
+            </p>
+        </div>
+        <a href="{% url 'government-court-cases' %}"
+           class="btn btn-secondary btn-sm">
+            Back to Court Cases
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header">
+            <strong>Case Information</strong>
+        </div>
+        <div class="card-body">
+            <p><strong>Case number:</strong> {{ court_case.case_number }}</p>
+            <p><strong>Court:</strong> {{ court_case.court_name }}</p>
+            <p><strong>Case type:</strong> {{ court_case.case_type|default:"—" }}</p>
+            <p><strong>Status:</strong> {{ court_case.get_status_display }}</p>
+            <p><strong>Filed date:</strong> {{ court_case.filed_date|default:"—" }}</p>
+            <p><strong>Source reference:</strong> {{ court_case.source_reference|default:"—" }}</p>
+            <p><strong>Order summary:</strong> {{ court_case.order_summary|default:"—" }}</p>
+
+            {% if court_case.parcel %}
+                <p>
+                    <strong>Government parcel:</strong>
+                    {{ court_case.parcel.official_parcel_no }}
+                </p>
+                <p>
+                    <strong>Administrative area:</strong>
+                    {{ court_case.parcel.administrative_area.name }}
+                </p>
+            {% endif %}
+
+            {% if court_case.land %}
+                <p><strong>Linked land ID:</strong> {{ court_case.land_id }}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header">
+            <strong>Court Orders</strong>
+        </div>
+        <div class="card-body">
+            {% for order in court_case.orders.all %}
+                <div class="border rounded p-3 mb-4">
+                    <h5>Order {{ order.order_number }}</h5>
+                    <p><strong>Type:</strong> {{ order.get_order_type_display }}</p>
+                    <p><strong>Status:</strong> {{ order.get_status_display }}</p>
+                    <p><strong>Issued date:</strong> {{ order.issued_date|default:"—" }}</p>
+                    <p><strong>Effective from:</strong> {{ order.effective_from|default:"—" }}</p>
+                    <p><strong>Effective until:</strong> {{ order.effective_until|default:"No end date" }}</p>
+                    <p><strong>Transfer blocking flag:</strong> {{ order.blocks_transfer|yesno:"Yes,No" }}</p>
+                    <p><strong>Source reference:</strong> {{ order.source_reference|default:"—" }}</p>
+                    <p><strong>Notes:</strong> {{ order.notes|default:"—" }}</p>
+
+                    {% if order.document %}
+                        <p>
+                            <strong>Attached document:</strong>
+                            <a href="{{ order.document.url }}" target="_blank" rel="noopener">
+                                Open document
+                            </a>
+                        </p>
+                    {% else %}
+                        <p class="text-muted">No document file attached.</p>
+                    {% endif %}
+
+                    {% if order.is_verified %}
+                        <div class="alert alert-success">
+                            <strong>Verified</strong><br>
+                            Verified by: {{ order.verified_by|default:"—" }}<br>
+                            Verified at: {{ order.verified_at|default:"—" }}<br>
+                            Verification reference:
+                            {{ order.verification_reference|default:"—" }}
+                        </div>
+                    {% else %}
+                        <div class="alert alert-warning">
+                            This order is not verified. Do not rely on it as a
+                            verified legal restriction.
+                        </div>
+
+                        {% if can_verify_orders %}
+                            <form method="post"
+                                  action="{% url 'verify-government-court-order' order.pk %}">
+                                {% csrf_token %}
+                                <div class="form-group">
+                                    <label for="ref-{{ order.pk }}">
+                                        Official verification reference
+                                    </label>
+                                    <input class="form-control"
+                                           id="ref-{{ order.pk }}"
+                                           name="verification_reference"
+                                           maxlength="255"
+                                           required>
+                                </div>
+
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           id="confirm-{{ order.pk }}"
+                                           name="confirm_official_source"
+                                           value="yes"
+                                           required>
+                                    <label class="form-check-label"
+                                           for="confirm-{{ order.pk }}">
+                                        I checked this order against its official source.
+                                    </label>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary">
+                                    Verify Court Order
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
+
+                    <hr>
+                    <h6>Audit History</h6>
+                    {% for log in order.audit_logs.all %}
+                        <div class="border-left pl-3 mb-3">
+                            <p class="mb-1">
+                                <strong>{{ log.get_action_display }}</strong>
+                                — {{ log.created_at }}
+                            </p>
+                            <p class="mb-1">
+                                Officer: {{ log.performed_by|default:"—" }}
+                            </p>
+                            <p class="mb-1">
+                                Reference: {{ log.source_reference|default:"—" }}
+                            </p>
+                            {% if log.document_sha256 %}
+                                <p class="mb-1">
+                                    <strong>Document SHA-256:</strong>
+                                    <code>{{ log.document_sha256 }}</code>
+                                </p>
+                            {% endif %}
+                            {% if log.reason %}
+                                <p class="mb-1">{{ log.reason }}</p>
+                            {% endif %}
+                            {% if log.notes %}
+                                <p class="text-muted mb-0">{{ log.notes }}</p>
+                            {% endif %}
+                        </div>
+                    {% empty %}
+                        <p class="text-muted">No audit events recorded for this order.</p>
+                    {% endfor %}
+                </div>
+            {% empty %}
+                <p class="text-muted mb-0">No court orders have been recorded for this case.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

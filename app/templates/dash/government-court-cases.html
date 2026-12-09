@@ -1,0 +1,80 @@
+{% extends "dash/base.html" %}
+
+{% block title %}Government Court Cases{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">
+            Court Cases</h1>
+            {% if can_create_cases %}
+            <p><a href="{% url 'government-court-case-create' %}">+ Register Court Case</a></p>
+            {% endif %}
+            <p class="text-muted mb-0">
+                Court cases visible within your authorized jurisdiction.
+            </p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-secondary btn-sm">
+            Back to Dashboard
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Registered Court Cases
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if court_cases %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead class="thead-light">
+                            <tr>
+                                <th>Case Number</th>
+                                <th>Court</th>
+                                <th>Case Type</th>
+                                <th>Status</th>
+                                <th>Filed Date</th>
+                                <th>Orders</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for case in court_cases %}
+                            <tr>
+                                <td>{{ case.case_number }}</td>
+                                <td>{{ case.court_name }}</td>
+                                <td>{{ case.case_type|default:"—" }}</td>
+                                <td>{{ case.get_status_display }}</td>
+                                <td>{{ case.filed_date|default:"—" }}</td>
+                                <td>{{ case.orders.count }}</td>
+                                <td>
+                                    <a class="btn btn-primary btn-sm"
+                                       href="{% url 'government-court-case-detail' case.pk %}">
+                                        View Case
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted mb-0">
+                    No court cases are available in your authorized jurisdiction.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

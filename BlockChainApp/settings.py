@@ -36,8 +36,64 @@ DEBUG = env("DEBUG")
 
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
+SITE_BASE_URL = env("SITE_BASE_URL", default="http://127.0.0.1:8001")
+
+# Security configuration
+# Keep local HTTP development working by default.
+# Production deployments should enable HTTPS-related settings via .env.
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+    default=False,
+)
+SECURE_HSTS_PRELOAD = env.bool(
+    "SECURE_HSTS_PRELOAD",
+    default=False,
+)
+SECURE_CONTENT_TYPE_NOSNIFF = env.bool(
+    "SECURE_CONTENT_TYPE_NOSNIFF",
+    default=True,
+)
+X_FRAME_OPTIONS = env("X_FRAME_OPTIONS", default="DENY")
+
+SESSION_COOKIE_SECURE = env.bool(
+    "SESSION_COOKIE_SECURE",
+    default=False,
+)
+CSRF_COOKIE_SECURE = env.bool(
+    "CSRF_COOKIE_SECURE",
+    default=False,
+)
+SESSION_COOKIE_HTTPONLY = env.bool(
+    "SESSION_COOKIE_HTTPONLY",
+    default=True,
+)
+SESSION_COOKIE_SAMESITE = env(
+    "SESSION_COOKIE_SAMESITE",
+    default="Lax",
+)
+CSRF_COOKIE_SAMESITE = env(
+    "CSRF_COOKIE_SAMESITE",
+    default="Lax",
+)
+
 GANACHE_URL = env("GANACHE_URL")
+EXPECTED_CHAIN_ID = env.int("EXPECTED_CHAIN_ID", default=1337)
+CONTRACT_ADDRESS = env("CONTRACT_ADDRESS")
+FARD_REGISTRY_ADDRESS = env("FARD_REGISTRY_ADDRESS")
 GANACHE_PRIVATE_KEY = env("GANACHE_PRIVATE_KEY")
+
+# Identity verification fee, configured in PKR.
+IDENTITY_VERIFICATION_FEE = env.int(
+    "IDENTITY_VERIFICATION_FEE",
+    default=50,
+)
+if IDENTITY_VERIFICATION_FEE not in (50, 100):
+    raise ValueError(
+        "IDENTITY_VERIFICATION_FEE must be either 50 or 100 PKR."
+    )
+
 
 # Application definition
 
@@ -49,6 +105,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'app',
+    'axes',
 ]
 
 MIDDLEWARE = [
@@ -57,8 +114,10 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'app.role_guard.CitizenOnlyGuard',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'axes.middleware.AxesMiddleware',
 ]
 
 ROOT_URLCONF = 'BlockChainApp.urls'
@@ -74,6 +133,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'app.context_processors.government_roles',
             ],
         },
     },
@@ -141,3 +201,49 @@ LOGIN_URL = 'login'
 
 AUTH_USER_MODEL = "app.User"
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+
+# =========================================================
+# LOGGING
+# =========================================================
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} {levelname} {name} {message}",
+            "style": "{",
+        },
+    },
+
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+
+    "loggers": {
+        "app": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
+
+NADRA_ENFORCE = True
+
+
+# ---- Login lockout (django-axes) and session timeout ----
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = 0.25
+AXES_LOCKOUT_PARAMETERS = ['username', 'ip_address']
+AXES_RESET_ON_SUCCESS = True
+SESSION_COOKIE_AGE = 1800
+SESSION_SAVE_EVERY_REQUEST = True

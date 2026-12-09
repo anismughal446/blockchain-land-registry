@@ -1,0 +1,203 @@
+{% extends "dash/base.html" %}
+
+{% block title %}Government Land Parcels{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <!-- Page Heading -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-gray-800">Government Land Parcels</h1>
+            <p class="mb-0 text-muted">
+                Official government land parcel records and ownership information.
+            </p>
+        </div>
+
+        <div>
+            <a href="{% url 'government-land-parcel-create' %}" class="btn btn-primary btn-sm mr-2">
+                <i class="fas fa-plus fa-sm mr-1"></i>
+                Add Government Parcel
+            </a>
+
+            <a href="{% url 'dashboard' %}" class="btn btn-secondary btn-sm">
+                <i class="fas fa-arrow-left fa-sm mr-1"></i>
+                Dashboard
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Card -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Total Government Parcels
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ parcels|length }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-map-marked-alt fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Parcels Table -->
+    <div class="card shadow mb-4">
+
+        <div class="card-header py-3 d-flex align-items-center justify-content-between">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Government Land Parcel Registry
+            </h6>
+
+            <span class="badge badge-info">
+                Live Database
+            </span>
+        </div>
+
+        <div class="card-body">
+
+            {% if parcels %}
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover" width="100%" cellspacing="0">
+
+                        <thead class="thead-light">
+                            <tr>
+                                <th>Official Parcel No.</th>
+                                <th>Administrative Area</th>
+                                <th>Khasra</th>
+                                <th>Khata</th>
+                                <th>Khatoni</th>
+                                <th>Land Type</th>
+                                <th>Area</th>
+                                <th>Status</th>
+                                <th>Govt. Verified</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for parcel in parcels %}
+                            <tr>
+
+                                <td>
+                                    <strong>{{ parcel.official_parcel_no }}</strong>
+                                </td>
+
+                                <td>
+                                    {% if parcel.administrative_area %}
+                                        {{ parcel.administrative_area.name }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {{ parcel.khasra_no|default:"—" }}
+                                </td>
+
+                                <td>
+                                    {{ parcel.khata_no|default:"—" }}
+                                </td>
+
+                                <td>
+                                    {{ parcel.khatoni_no|default:"—" }}
+                                </td>
+
+                                <td>
+                                    {{ parcel.land_type|default:"—" }}
+                                </td>
+
+                                <td>
+                                    {% if parcel.area %}
+                                        {{ parcel.area }}
+                                        {% if parcel.area_unit %}
+                                            {{ parcel.area_unit }}
+                                        {% endif %}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if parcel.status == "active" %}
+                                        <span class="badge badge-primary">Active</span>
+                                    {% elif parcel.status == "blocked" %}
+                                        <span class="badge badge-danger">Blocked</span>
+                                    {% elif parcel.status == "disputed" %}
+                                        <span class="badge badge-warning">Disputed</span>
+                                    {% elif parcel.status == "transferred" %}
+                                        <span class="badge badge-info">Transferred</span>
+                                    {% else %}
+                                        <span class="badge badge-secondary">
+                                            {{ parcel.get_status_display }}
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if parcel.government_verified %}
+                                        <span class="badge badge-primary">
+                                            <i class="fas fa-check"></i> Verified
+                                        </span>
+                                    {% else %}
+                                        <span class="badge badge-secondary">
+                                            Not Verified
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <a
+                                        href="{% url 'government-land-parcel-detail' parcel.pk %}"
+                                        class="btn btn-sm btn-primary"
+                                        title="View parcel details">
+                                        <i class="fas fa-eye"></i>
+                                        View
+                                    </a>
+                                </td>
+
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="text-center py-5">
+
+                    <div class="mb-3">
+                        <i class="fas fa-map-marked-alt fa-4x text-gray-300"></i>
+                    </div>
+
+                    <h5 class="text-gray-700">
+                        No Government Land Parcels Found
+                    </h5>
+
+                    <p class="text-muted mb-0">
+                        There are currently no government land parcel records
+                        registered in the system.
+                    </p>
+
+                </div>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

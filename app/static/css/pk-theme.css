@@ -1,0 +1,100 @@
+/* Pakistan green theme: loads after portal-ui.css */
+:root {
+    --portal-navy: #0b2e26;
+    --portal-blue: #13815c;
+    --portal-blue-dark: #0e6347;
+    --portal-primary: #13815c;
+    --portal-bg: #f4f7f5;
+    --portal-page: #f4f7f5;
+    --portal-border: #e1ebe5;
+}
+
+#accordionSidebar,
+#accordionSidebar.sidebar,
+.sidebar.bg-gradient-primary {
+    background: linear-gradient(180deg, #103c32 0%, #092b25 100%) !important;
+}
+
+.btn-primary { background: #13815c; border-color: #13815c; }
+.btn-primary:hover, .btn-primary:focus {
+    background: #0e6347; border-color: #0e6347;
+}
+.btn-outline-primary { color: #13815c; border-color: #13815c; }
+.btn-outline-primary:hover { background: #13815c; border-color: #13815c; color: #fff; }
+
+.text-primary { color: #13815c !important; }
+.bg-primary, .badge-primary { background-color: #13815c !important; }
+.border-left-primary { border-left-color: #13815c !important; }
+
+.pagination .page-link { color: #13815c; }
+.pagination .page-item.active .page-link { background: #13815c; border-color: #13815c; }
+:focus-visible { outline-color: rgba(19, 129, 92, .4); }
+
+.market-page .market-hero {
+    background: linear-gradient(120deg, #13815c, #092b25);
+}
+.market-page .market-price { color: #13815c; }
+.market-page .market-offer button { background: #13815c; }
+.market-page .market-offer button:hover { background: #0e6347; }
+.market-page .market-search:focus {
+    border-color: #13815c;
+    box-shadow: 0 0 0 3px rgba(19, 129, 92, .12);
+}
+
+/* Shared alignment: buttons and action groups */
+.btn { display: inline-flex; align-items: center; justify-content: center;
+       gap: .4rem; min-height: 38px; line-height: 1.2; }
+.btn-sm { min-height: 32px; }
+td form, .card-body form.d-inline { display: inline-block; margin: 0 .35rem .35rem 0; }
+td .btn, .card-body .btn { margin-bottom: .25rem; }
+.btn-success { background: #13815c; border-color: #13815c; }
+.btn-success:hover { background: #0e6347; border-color: #0e6347; }
+.btn-info { background: #2a7f9e; border-color: #2a7f9e; color: #fff; }
+.btn-danger { background: #c0392b; border-color: #c0392b; }
+
+/* My Properties: consistent action buttons */
+.citizen-properties-page form[style*="display:inline"] {
+    display: inline-block !important;
+    margin: 0 .5rem .5rem 0;
+}
+.citizen-properties-page form .btn,
+.citizen-properties-page .btn {
+    min-width: 170px;
+    text-align: center;
+}
+.citizen-properties-page .btn-info {
+    background: #13815c;
+    border-color: #13815c;
+    color: #fff;
+}
+.citizen-properties-page .btn-info:hover {
+    background: #0e6347;
+    border-color: #0e6347;
+}
+
+/* Hover colours: no blue anywhere */
+a:hover, .nav-link:hover { color: #0e6347; }
+.btn-primary:hover, .btn-primary:active, .btn-primary:focus,
+.btn-info:hover, .btn-success:hover, .btn-outline-primary:hover,
+.btn-outline-primary:active {
+  background: #0e6347 !important; border-color: #0e6347 !important; color: #fff !important; }
+.btn-outline-secondary:hover { background: #3d5a50; border-color: #3d5a50; color: #fff; }
+.dropdown-item:hover, .table-hover tbody tr:hover { background: #eaf6f0 !important; }
+.form-control:focus { border-color: #13815c; box-shadow: 0 0 0 .2rem rgba(19,129,92,.15); }
+.page-link:hover { color: #0e6347; background: #eaf6f0; }
+
+/* Citizen dashboard hero: green like the rest */
+.citizen-hero {
+    background: linear-gradient(120deg, #0b2e26 0%, #13815c 100%) !important;
+}
+.citizen-hero h1, .citizen-hero h2, .citizen-hero p { color: #fff !important; }
+.citizen-hero .hero-tag { background: rgba(255,255,255,.14) !important; color: #fff !important; }
+
+/* citizen-hero: green */
+.citizen-hero { background: linear-gradient(120deg, #0b2e26 0%, #13815c 100%) !important; }
+.citizen-hero h1, .citizen-hero h2, .citizen-hero p { color: #fff !important; }
+
+/* Marketplace and page headers: green */
+.market-hero, .market-page .market-hero {
+    background: linear-gradient(120deg, #13815c, #092b25) !important; color: #fff !important; }
+.market-hero h1, .market-hero p { color: #fff !important; }

@@ -1,0 +1,45 @@
+{% extends 'user/base.html' %}
+{% block content %}
+<div class="container-fluid">
+  <h1 class="h3 mb-1">Inheritance Share Calculator</h1>
+  <p class="text-muted">Basic Hanafi cases only (demo). Not legal advice; verify with a qualified scholar or lawyer.</p>
+
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  {% if manual %}<div class="alert alert-warning"><strong>Manual review needed:</strong> {{ manual }}</div>{% endif %}
+
+  <div class="card mb-4"><div class="card-body">
+    <form method="post">{% csrf_token %}
+      <div class="form-row">
+        <div class="form-group col-md-3"><label>Estate value (PKR)</label>
+          <input type="number" min="0" name="estate" class="form-control" value="{{ form.estate|default:'' }}"></div>
+        <div class="form-group col-md-3"><label>Wives (0-4)</label>
+          <input type="number" min="0" max="4" name="wives" class="form-control" value="{{ form.wives|default:'0' }}"></div>
+        <div class="form-group col-md-3"><label>Sons</label>
+          <input type="number" min="0" name="sons" class="form-control" value="{{ form.sons|default:'0' }}"></div>
+        <div class="form-group col-md-3"><label>Daughters</label>
+          <input type="number" min="0" name="daughters" class="form-control" value="{{ form.daughters|default:'0' }}"></div>
+      </div>
+      <div class="mb-3">
+        <label class="mr-3"><input type="checkbox" name="husband" {% if form.husband %}checked{% endif %}> Husband</label>
+        <label class="mr-3"><input type="checkbox" name="father" {% if form.father %}checked{% endif %}> Father</label>
+        <label class="mr-3"><input type="checkbox" name="mother" {% if form.mother %}checked{% endif %}> Mother</label>
+        <label class="mr-3"><input type="checkbox" name="siblings" {% if form.siblings %}checked{% endif %}> Two or more brothers/sisters alive</label>
+      </div>
+      <button class="btn btn-primary">Calculate shares</button>
+    </form>
+  </div></div>
+
+  {% if rows %}
+  <div class="card"><div class="card-body"><div class="table-responsive">
+    <table class="table table-sm"><thead><tr>
+      <th>Heir</th><th>Count</th><th>Share</th><th>%</th><th>Total (PKR)</th><th>Per person (PKR)</th></tr></thead><tbody>
+    {% for r in rows %}
+      <tr><td>{{ r.label }}</td><td>{{ r.count }}</td><td>{{ r.fraction }}</td>
+          <td>{{ r.percent }}</td><td>{{ r.amount_pkr|floatformat:"0g" }}</td>
+          <td>{{ r.per_head_pkr|floatformat:"0g" }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+  </div></div></div>
+  {% endif %}
+</div>
+{% endblock %}

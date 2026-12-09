@@ -1,0 +1,58 @@
+{% extends 'user/base.html' %}
+{% block content %}
+<div class="container-fluid">
+  <h1 class="h3 text-gray-800">Chain of Title</h1>
+  <p class="text-muted">{{ land.address }} &middot; Survey: {{ land.survey_no|default:"-" }}</p>
+
+  <div class="row mb-4">
+    <div class="col-md-3 mb-2"><div class="card shadow h-100"><div class="card-body">
+      <small class="text-muted">Government verified</small><br>
+      {% if land.verfy %}<span class="badge badge-primary">Verified</span>
+      {% else %}<span class="badge badge-warning">Not verified</span>{% endif %}
+    </div></div></div>
+    <div class="col-md-3 mb-2"><div class="card shadow h-100"><div class="card-body">
+      <small class="text-muted">Legal status</small><br>
+      {% if mortgage %}<span class="badge badge-danger">Mortgaged: {{ mortgage.bank_name }}</span><br>{% endif %}
+      {% if restriction %}<span class="badge badge-danger">Transfer restricted (court/freeze)</span>
+      {% else %}<span class="badge badge-primary">Clear</span>{% endif %}
+    </div></div></div>
+    <div class="col-md-3 mb-2"><div class="card shadow h-100"><div class="card-body">
+      <small class="text-muted">Owners so far</small><br><strong>{{ owner_count }}</strong>
+    </div></div></div>
+    <div class="col-md-3 mb-2"><div class="card shadow h-100"><div class="card-body">
+      <small class="text-muted">Fards issued</small><br><strong>{{ fard_count }}</strong>
+      {% if tax and tax.undervalued %}<br><span class="badge badge-danger">Last offer undervalued</span>{% endif %}
+    </div></div></div>
+  </div>
+
+  <div class="card shadow">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Ownership history</h6></div>
+    <div class="card-body">
+      {% for e in timeline %}
+      <div class="media mb-4">
+        <div class="mr-3 text-center" style="width:40px">
+          <i class="fas {% if forloop.last %}fa-user-check text-primary{% else %}fa-user text-secondary{% endif %} fa-lg"></i>
+        </div>
+        <div class="media-body border-left pl-3">
+          <h6 class="mb-1">
+            {{ e.owner.username }}
+            {% if forloop.last %}<span class="badge badge-primary">Current owner</span>{% endif %}
+          </h6>
+          <small class="text-muted d-block">
+            {% if e.kind == "registered" %}Registered the property{% else %}Received from {{ e.from_owner.username }}{% endif %}
+            &middot; {{ e.date|date:"Y-m-d H:i" }}
+          </small>
+          {% if e.tx %}<small class="d-block text-break"><i class="fas fa-link"></i> Tx: <code>{{ e.tx }}</code></small>{% endif %}
+        </div>
+      </div>
+      {% empty %}
+      <div class="text-center py-4">
+        <i class="fas fa-folder-open fa-2x text-muted mb-3"></i>
+        <h6 class="text-muted">No ownership history available</h6>
+        <p class="text-muted mb-0">No ownership transfers have been recorded for this property.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

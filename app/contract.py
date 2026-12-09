@@ -2,6 +2,7 @@ import json
 import solcx
 from web3 import Web3
 from web3.middleware import geth_poa_middleware
+from django.conf import settings
 
 
 class operation:
@@ -10,7 +11,7 @@ class operation:
         self.filepath = filepath
         self.filename = filename
         self.url = url
-        self.chain_id = 1337
+        self.chain_id = settings.EXPECTED_CHAIN_ID
         self.contrectname = contrectname
 
     def getspec(self):
@@ -42,6 +43,21 @@ class operation:
     def _get_web3(self):
         web3 = Web3(Web3.HTTPProvider(self.url))
         web3.middleware_onion.inject(geth_poa_middleware, layer=0)
+
+        if not web3.is_connected():
+            raise ConnectionError(
+                "Blockchain RPC is not reachable."
+            )
+
+        actual_chain_id = web3.eth.chain_id
+
+        if actual_chain_id != settings.EXPECTED_CHAIN_ID:
+            raise RuntimeError(
+                "Wrong blockchain network: "
+                f"expected chain ID {settings.EXPECTED_CHAIN_ID}, "
+                f"got {actual_chain_id}."
+            )
+
         return web3
 
     def _get_contract(self, contract_address):
