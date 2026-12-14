@@ -638,3 +638,133 @@ class BlockchainReconciliationIncidentHelperTests(TestCase):
         self.assertEqual(
             BlockchainReconciliationEvent.objects.count(), 1
         )
+
+
+class NadraMockEndpointSecurityTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username="nadra_security_seller",
+            password="TestPass123!",
+            wallet="nadra-security-seller-wallet",
+        )
+        self.buyer = User.objects.create_user(
+            username="nadra_security_buyer",
+            password="TestPass123!",
+            wallet="nadra-security-buyer-wallet",
+        )
+
+        self.land = Land.objects.create(
+            user=self.seller,
+            area=5,
+            address="NADRA security test property",
+            price=100000,
+            survey_no="NADRA-SECURITY-001",
+            document=SimpleUploadedFile(
+                "nadra-security.txt",
+                b"Test-only document",
+                content_type="text/plain",
+            ),
+        )
+
+        self.transfer_request = Request.objects.create(
+            sender=self.buyer,
+            land=self.land,
+            amount=100000,
+            status=True,
+            offer_accept=True,
+        )
+
+        self.mock_url = reverse("nadra-mock-verify")
+        self.client.force_login(
+            self.buyer,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        # Create a consent-backed verification through the real view.
+        response = self.client.post(
+            reverse("identity-verification"),
+            {
+                "request_id": str(self.transfer_request.pk),
+                "role": "buyer",
+                "consent": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        self.verification = IdentityVerification.objects.get(
+            transfer_request=self.transfer_request,
+            user=self.buyer,
+            role="buyer",
+        )
+
+    @override_settings(NADRA_MOCK_ENABLED=False)
+    def test_disabled_mock_endpoint_returns_403(self):
+        response = self.client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+        self.assertEqual(response.status_code, 403)
+
+        self.verification.refresh_from_db()
+        self.assertEqual(self.verification.cnic_status, "pending")
+        self.assertEqual(self.verification.biometric_status, "pending")
+
+    @override_settings(NADRA_MOCK_ENABLED=True)
+    def test_enabled_mock_endpoint_simulates_verification(self):
+        response = self.client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.verification.refresh_from_db()
+        self.assertEqual(self.verification.cnic_status, "verified")
+        self.assertEqual(self.verification.biometric_status, "verified")
+        self.assertIsNotNone(self.verification.verified_at)
+
+        # Simulation must never create official provider evidence.
+        self.assertFalse(self.verification.identity_provider_reference)
+        self.assertFalse(self.verification.fee_payment_reference)
+
+    @override_settings(NADRA_MOCK_ENABLED=True)
+    def test_mock_endpoint_rejects_get(self):
+        response = self.client.get(self.mock_url)
+        self.assertEqual(response.status_code, 405)
+
+    @override_settings(NADRA_MOCK_ENABLED=True)
+    def test_mock_endpoint_rejects_missing_consent(self):
+        self.verification.consent_recorded_at = None
+        self.verification.save(update_fields=["consent_recorded_at"])
+
+        response = self.client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.verification.refresh_from_db()
+        self.assertEqual(self.verification.cnic_status, "pending")
+        self.assertEqual(self.verification.biometric_status, "pending")
+
+    @override_settings(NADRA_MOCK_ENABLED=True)
+    def test_mock_endpoint_cannot_access_another_users_record(self):
+        response = self.client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.client.force_login(
+            self.seller,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+
+        self.assertEqual(response.status_code, 404)

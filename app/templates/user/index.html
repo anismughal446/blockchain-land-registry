@@ -361,7 +361,12 @@
             </section>
 
             <section class="citizen-profile">
-                <h2 class="citizen-section-title" style="margin-top:0;">Account information</h2>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <h2 class="citizen-section-title" style="margin-top:0;">Account information</h2>
+                    <a href="{% url 'user-profile' %}" class="btn btn-primary">
+                        <i class="fas fa-user-edit"></i> Edit Profile
+                    </a>
+                </div>
                 <div class="citizen-profile-grid">
                     <div><small>Account name</small><strong>{{ user.get_fullname|default:user.username }}</strong></div>
                     <div><small>Username</small><strong>{{ user.username }}</strong></div>

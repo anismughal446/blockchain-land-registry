@@ -21,6 +21,11 @@ from django.conf import settings
 from django.contrib.auth import views as auth_views
 from app.views import *
 
+class PostOnlyLogoutView(auth_views.LogoutView):
+    """Require POST for logout and retain Django CSRF protection."""
+    http_method_names = ["post", "options"]
+
+
 urlpatterns = [
     path(
         'user/prepare-land-upload/',
@@ -36,12 +41,13 @@ urlpatterns = [
     path('', Home.as_view(), name='home'), 
     # Disabled legacy private-key/property form; use the current land workflow.
     path('register/', Register.as_view(), name='register'),
-    path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+
     path('dashboard/', Dashboard.as_view(), name='dashboard'),
     path('verify-user/', VerifyUser.as_view(), name='verify-user'),
     path('verify-land/', VerifyLand.as_view(), name='verify-land'),
     path('land-transfer/', LandTransfer.as_view(), name='land-transfer'),
     path('user/dashboard/', UserDashboard.as_view(), name='user-dashboard'),
+    path('user/profile/', user_profile_update, name='user-profile'),
     path('user/identity-verification/', identity_verification, name='identity-verification'),
     path('portal/citizen/', RolePortalView.as_view(portal_key='citizen'), name='citizen-portal'),
 
@@ -170,9 +176,9 @@ urlpatterns = [
        CustomLoginView.as_view(),
        name="login",
     ),
-     path(
+    path(
         "accounts/logout/",
-        auth_views.LogoutView.as_view(next_page=settings.LOGIN_URL),
+        PostOnlyLogoutView.as_view(next_page=settings.LOGIN_URL),
         name="logout",
     ),
     path(
@@ -193,7 +199,7 @@ urlpatterns = [
         "accounts/password_reset/",
         auth_views.PasswordResetView.as_view(
             template_name="registration/password_reset_form.html",
-            email_template_name="emails/password_reset_email.html",
+            email_template_name="emails/password_reset_email.txt",
             html_email_template_name="emails/password_reset_email.html",
             subject_template_name="emails/password_reset_subject.txt",
         ),

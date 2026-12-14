@@ -36,9 +36,13 @@
                 <small>Signed in</small>
             </span>
 
-            <a href="/accounts/logout/" class="portal-logout">
-                Log out
-            </a>
+            <form method="post" action="/accounts/logout/" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="portal-logout"
+                        style="background: transparent; cursor: pointer; font-family: inherit;">
+                    Log out
+                </button>
+            </form>
         </div>
     </header>
 

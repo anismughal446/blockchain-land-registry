@@ -4,6 +4,8 @@ import json
 import random
 import os
 import logging
+import math
+from decimal import Decimal, InvalidOperation
 
 from web3 import Web3
 from web3.exceptions import TransactionNotFound
@@ -1985,6 +1987,38 @@ class UserDashboard(LoginRequiredMixin, TemplateView):
 
 
 # =========================================================
+# CITIZEN PROFILE MANAGEMENT
+# =========================================================
+
+@login_required
+def user_profile_update(request):
+    from .forms import UserProfileForm
+
+    if request.method == "POST":
+        form = UserProfileForm(
+            request.POST,
+            instance=request.user,
+        )
+
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request,
+                "Your profile has been updated successfully."
+            )
+            return redirect("user-profile")
+    else:
+        form = UserProfileForm(instance=request.user)
+
+    return render(
+        request,
+        "user/profile.html",
+        {"form": form},
+    )
+
+
+
+# =========================================================
 # ADD LAND
 # =========================================================
 
@@ -1992,6 +2026,122 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
     template_name = "user/add-land.html"
     MAX_DOCUMENT_SIZE = 10 * 1024 * 1024
     ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
+    MAX_BOUNDARY_JSON_SIZE = 1024 * 1024
+    MAX_BOUNDARY_VERTICES = 5000
+
+    @classmethod
+    def parse_map_submission(cls, latitude_raw, longitude_raw, boundary_raw):
+        """Validate optional citizen-submitted map pin and Polygon GeoJSON."""
+        latitude = None
+        longitude = None
+        boundary = None
+
+        latitude_raw = (latitude_raw or "").strip()
+        longitude_raw = (longitude_raw or "").strip()
+        boundary_raw = (boundary_raw or "").strip()
+
+        if bool(latitude_raw) != bool(longitude_raw):
+            raise ValueError(
+                "Please provide both the map latitude and longitude."
+            )
+
+        if latitude_raw:
+            try:
+                latitude = Decimal(latitude_raw)
+                longitude = Decimal(longitude_raw)
+            except (InvalidOperation, ValueError):
+                raise ValueError("The map pin coordinates must be valid numbers.")
+
+            if not latitude.is_finite() or not longitude.is_finite():
+                raise ValueError("The map pin coordinates must be finite numbers.")
+
+            if not Decimal("-90") <= latitude <= Decimal("90"):
+                raise ValueError("Map latitude must be between -90 and 90.")
+
+            if not Decimal("-180") <= longitude <= Decimal("180"):
+                raise ValueError("Map longitude must be between -180 and 180.")
+
+            if (
+                max(-latitude.as_tuple().exponent, 0) > 7
+                or max(-longitude.as_tuple().exponent, 0) > 7
+            ):
+                raise ValueError("Map coordinates support up to 7 decimal places.")
+
+        if boundary_raw:
+            if len(boundary_raw.encode("utf-8")) > cls.MAX_BOUNDARY_JSON_SIZE:
+                raise ValueError("The property boundary is too large.")
+
+            try:
+                boundary = json.loads(
+                    boundary_raw,
+                    parse_constant=lambda value: (_ for _ in ()).throw(
+                        ValueError("Invalid numeric value.")
+                    ),
+                )
+            except (TypeError, ValueError):
+                raise ValueError("The property boundary contains invalid GeoJSON.")
+
+            if not isinstance(boundary, dict) or boundary.get("type") != "Polygon":
+                raise ValueError("The property boundary must be a GeoJSON Polygon.")
+
+            rings = boundary.get("coordinates")
+            if not isinstance(rings, list) or not rings:
+                raise ValueError("The property boundary has no polygon coordinates.")
+
+            vertex_count = 0
+
+            for ring in rings:
+                if not isinstance(ring, list) or len(ring) < 4:
+                    raise ValueError(
+                        "Each boundary ring needs at least 3 points and a closing point."
+                    )
+
+                if ring[0] != ring[-1]:
+                    raise ValueError("Each property boundary ring must be closed.")
+
+                distinct_points = set()
+
+                for point in ring:
+                    if (
+                        not isinstance(point, list)
+                        or len(point) != 2
+                        or any(
+                            isinstance(value, bool)
+                            or not isinstance(value, (int, float))
+                            for value in point
+                        )
+                    ):
+                        raise ValueError(
+                            "Boundary points must contain longitude and latitude numbers."
+                        )
+
+                    try:
+                        lon = Decimal(str(point[0]))
+                        lat = Decimal(str(point[1]))
+                    except (InvalidOperation, ValueError):
+                        raise ValueError("Boundary coordinates must be valid numbers.")
+
+                    if not lon.is_finite() or not lat.is_finite():
+                        raise ValueError("Boundary coordinates must be finite numbers.")
+
+                    if not Decimal("-180") <= lon <= Decimal("180"):
+                        raise ValueError("Boundary longitude is outside valid limits.")
+
+                    if not Decimal("-90") <= lat <= Decimal("90"):
+                        raise ValueError("Boundary latitude is outside valid limits.")
+
+                    distinct_points.add((point[0], point[1]))
+                    vertex_count += 1
+
+                    if vertex_count > cls.MAX_BOUNDARY_VERTICES:
+                        raise ValueError("The property boundary contains too many points.")
+
+                if len(distinct_points) < 3:
+                    raise ValueError(
+                        "Each boundary ring must contain at least 3 distinct points."
+                    )
+
+        return latitude, longitude, boundary
 
     def post(self, request):
         area_raw = (request.POST.get("area") or "").strip()
@@ -2003,12 +2153,18 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
         if property_type not in ("residential", "commercial", "agricultural"):
             property_type = "residential"
         document = request.FILES.get("document")
+        latitude_raw = request.POST.get("latitude", "")
+        longitude_raw = request.POST.get("longitude", "")
+        boundary_raw = request.POST.get("boundary_geojson", "")
 
         form_values = {
             "area": area_raw,
             "price": price_raw,
             "address": address,
             "survey": survey,
+            "latitude": latitude_raw,
+            "longitude": longitude_raw,
+            "boundary_geojson": boundary_raw,
         }
 
         def invalid(message):
@@ -2018,6 +2174,15 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
                 {"msg": message, "form_values": form_values},
                 status=400,
             )
+
+        try:
+            latitude, longitude, boundary = self.parse_map_submission(
+                latitude_raw,
+                longitude_raw,
+                boundary_raw,
+            )
+        except ValueError as exc:
+            return invalid(str(exc))
 
         # Validate positive whole numbers before touching the database.
         try:
@@ -2104,6 +2269,9 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
                 area_name=area_name,
                 property_type=property_type,
                 document=document,
+                latitude=latitude,
+                longitude=longitude,
+                boundary_geojson=boundary,
             )
             land.save()
 
@@ -5906,6 +6074,7 @@ def identity_verification(request):
     return render(request, "user/identity-verification.html", {
         "items": items,
         "fee_amount": fee_amount,
+        "nadra_mock_enabled": settings.NADRA_MOCK_ENABLED,
     })
 
 

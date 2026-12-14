@@ -1,0 +1,89 @@
+{% extends "user/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-primary">My Profile</h1>
+            <p class="text-muted mb-0">View and update your citizen account information.</p>
+        </div>
+        <a href="{% url 'user-dashboard' %}" class="btn btn-outline-primary">
+            <i class="fas fa-arrow-left"></i> Back to Dashboard
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card shadow mb-4" style="border-left:4px solid #1f4e8c;">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Personal Information</h6>
+        </div>
+        <div class="card-body">
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <div class="row">
+                    {% for field in form %}
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ field.id_for_label }}" class="font-weight-bold">
+                                {{ field.label }}
+                            </label>
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <small class="form-text text-muted">{{ field.help_text }}</small>
+                            {% endif %}
+
+                            {% for error in field.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="alert alert-info">
+                    <strong>Protected account details:</strong>
+                    Your username, CNIC and wallet address cannot be changed here.
+                    Your wallet private key is never displayed or edited on this page.
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Save Changes
+                </button>
+                <a href="{% url 'user-dashboard' %}" class="btn btn-light">
+                    Cancel
+                </a>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-body">
+            <h6 class="font-weight-bold text-primary">Account identifiers (read-only)</h6>
+            <div class="row">
+                <div class="col-md-6 mb-2">
+                    <small class="text-muted d-block">Username</small>
+                    <strong>{{ request.user.username }}</strong>
+                </div>
+                <div class="col-md-6 mb-2">
+                    <small class="text-muted d-block">Wallet address</small>
+                    <strong class="text-break">{{ request.user.wallet|default:"Not configured" }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

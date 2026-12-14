@@ -359,6 +359,7 @@
                     {% if item.verification and item.verification.consent_recorded_at %}
                       <span class="identity-consent-recorded">Consent recorded</span>
                       {% if item.verification.biometric_status != "verified" %}
+                        {% if nadra_mock_enabled %}
                         <form method="post" action="{% url 'nadra-mock-verify' %}" class="mt-2">
                           {% csrf_token %}
                           <input type="hidden" name="verification_id" value="{{ item.verification.id }}">
@@ -366,6 +367,7 @@
                             <i class="fas fa-fingerprint"></i> Simulate NADRA check (demo)
                           </button>
                         </form>
+                        {% endif %}
                       {% else %}
                         {% if item.verification.identity_provider_reference %}
                           <div class="small text-primary mt-1">Provider verification recorded</div>

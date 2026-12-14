@@ -1,11 +1,13 @@
+import re
 from decimal import Decimal
 from datetime import date
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from app.models import (
@@ -16,6 +18,7 @@ from app.models import (
     GovernmentParcelAuditLog,
     GovernmentWorkflowCase,
     GovernmentWorkflowEvent,
+    FardRequest,
     Land,
     LandCourtCase,
     LandCourtOrder,
@@ -231,6 +234,52 @@ class GovernmentWorkflowTests(TestCase):
         self.assertContains(response, self.land.survey_no)
         self.assertNotContains(response, other_land.survey_no)
         self.assertNotContains(response, "Private test property")
+
+    def test_my_land_fard_button_matches_latest_request_status(self):
+        self.land.verfy = True
+        self.land.save(update_fields=["verfy"])
+
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        url = reverse("my-land")
+
+        # No previous request: initial request button should be visible.
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Request Fard")
+
+        # Re-request is allowed only after rejected or issued requests.
+        for status in ["rejected", "issued"]:
+            FardRequest.objects.all().delete()
+            FardRequest.objects.create(
+                applicant=self.citizen,
+                land=self.land,
+                request_no="UI-FARD-" + status.upper(),
+                purpose="Ownership Record",
+                status=status,
+            )
+
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Request Fard Again")
+
+        # Active review states must not show the re-request button.
+        for status in ["pending", "under_review", "approved"]:
+            FardRequest.objects.all().delete()
+            FardRequest.objects.create(
+                applicant=self.citizen,
+                land=self.land,
+                request_no="UI-FARD-" + status.upper(),
+                purpose="Ownership Record",
+                status=status,
+            )
+
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotContains(response, "Request Fard Again")
 
     def test_returned_workflow_resubmission_preserves_history(self):
         workflow = self.create_workflow(stage="returned_to_citizen")
@@ -1908,6 +1957,133 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertEqual(land.survey_no, "TEST-PLOT-001")
         self.assertTrue(land.document.name.endswith(".pdf"))
 
+    def test_property_registers_with_map_pin_and_polygon(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        payload = self.valid_payload()
+        payload.update({
+            "latitude": "33.6844000",
+            "longitude": "73.0479000",
+            "boundary_geojson": (
+                '{"type":"Polygon","coordinates":[['
+                '[73.0470,33.6840],'
+                '[73.0480,33.6840],'
+                '[73.0480,33.6850],'
+                '[73.0470,33.6840]'
+                ']]}'
+            ),
+            "document": self.valid_pdf(),
+        })
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(response.status_code, 302)
+        land = Land.objects.get(user=self.user)
+        self.assertEqual(str(land.latitude), "33.6844000")
+        self.assertEqual(str(land.longitude), "73.0479000")
+        self.assertEqual(land.boundary_geojson["type"], "Polygon")
+        self.assertEqual(land.area, 2500)
+
+    def test_property_registration_without_map_data_remains_supported(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        payload = self.valid_payload()
+        payload["document"] = self.valid_pdf()
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(response.status_code, 302)
+        land = Land.objects.get(user=self.user)
+        self.assertIsNone(land.latitude)
+        self.assertIsNone(land.longitude)
+        self.assertIsNone(land.boundary_geojson)
+
+    def test_incomplete_map_pin_is_rejected(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        payload = self.valid_payload()
+        payload.update({
+            "latitude": "33.6844",
+            "document": self.valid_pdf(),
+        })
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "both the map latitude and longitude", status_code=400)
+        self.assertFalse(Land.objects.filter(user=self.user).exists())
+
+    def test_out_of_range_map_pin_is_rejected(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        payload = self.valid_payload()
+        payload.update({
+            "latitude": "95",
+            "longitude": "73.0479",
+            "document": self.valid_pdf(),
+        })
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "latitude must be between", status_code=400)
+        self.assertFalse(Land.objects.filter(user=self.user).exists())
+
+    def test_malformed_boundary_geojson_is_rejected(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        payload = self.valid_payload()
+        payload.update({
+            "boundary_geojson": '{"type":"Polygon","coordinates":',
+            "document": self.valid_pdf(),
+        })
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "invalid GeoJSON", status_code=400)
+        self.assertFalse(Land.objects.filter(user=self.user).exists())
+
+    def test_unclosed_boundary_ring_is_rejected(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        payload = self.valid_payload()
+        payload.update({
+            "boundary_geojson": (
+                '{"type":"Polygon","coordinates":[['
+                '[73.0470,33.6840],'
+                '[73.0480,33.6840],'
+                '[73.0480,33.6850],'
+                '[73.0470,33.6850]'
+                ']]}'
+            ),
+            "document": self.valid_pdf(),
+        })
+
+        response = self.client.post(self.url, payload)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "must be closed", status_code=400)
+        self.assertFalse(Land.objects.filter(user=self.user).exists())
+
     def test_zero_area_is_rejected_without_creating_property(self):
         self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
         payload = self.valid_payload()
@@ -2180,3 +2356,211 @@ class VerifyUserSecurityTests(TestCase):
 
         self.pending_user.refresh_from_db()
         self.assertFalse(self.pending_user.is_active)
+
+
+class LogoutSecurityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="logout_security_user",
+            password="TestPass123!",
+            wallet="logout-security-test-wallet",
+        )
+        self.url = reverse("logout")
+
+    def test_logout_url_resolves_to_canonical_endpoint(self):
+        self.assertEqual(self.url, "/accounts/logout/")
+
+    def test_get_request_cannot_log_out_authenticated_user(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 405)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_post_request_logs_out_authenticated_user(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_post_without_csrf_token_is_rejected(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = csrf_client.post(self.url)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("_auth_user_id", csrf_client.session)
+
+    def test_anonymous_user_can_post_logout_without_error(self):
+        response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="noreply@example.com",
+)
+class PasswordSecurityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="password_security_user",
+            password="InitialSecurePass!938",
+            email="password-security@example.com",
+            cnic="3520212345671",
+            wallet="password-security-test-wallet",
+        )
+
+    def test_password_change_requires_authentication(self):
+        response = self.client.get(reverse("password_change"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+
+    def test_authenticated_user_can_change_password(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            reverse("password_change"),
+            {
+                "old_password": "InitialSecurePass!938",
+                "new_password1": "ChangedSecurePass!482",
+                "new_password2": "ChangedSecurePass!482",
+            },
+        )
+
+        self.assertRedirects(response, reverse("password_change_done"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("ChangedSecurePass!482"))
+        self.assertEqual(
+            str(self.client.session["_auth_user_id"]),
+            str(self.user.pk),
+        )
+
+    def test_password_reset_pages_render(self):
+        response = self.client.get(reverse("password_reset"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response,
+            "registration/password_reset_form.html",
+        )
+
+    def test_password_reset_sends_email_for_matching_account(self):
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": self.user.email},
+        )
+
+        self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].to,
+            [self.user.email],
+        )
+        self.assertIn("password reset", mail.outbox[0].subject.lower())
+        self.assertIn("/accounts/reset/", mail.outbox[0].body)
+
+    def test_unknown_email_does_not_reveal_account_existence(self):
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "not-registered@example.com"},
+        )
+
+        self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_valid_reset_link_allows_password_change(self):
+        self.client.post(
+            reverse("password_reset"),
+            {"email": self.user.email},
+        )
+
+        self.assertEqual(len(mail.outbox), 1)
+
+        match = re.search(
+            r"http://testserver(/accounts/reset/[^\s]+)",
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match, "Reset URL was not found in the email.")
+
+        reset_path = match.group(1)
+
+        # Django redirects valid reset links to a session-backed
+        # set-password URL before displaying the password form.
+        response = self.client.get(reset_path, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response,
+            "registration/password_reset_confirm.html",
+        )
+
+        response = self.client.post(
+            response.request["PATH_INFO"],
+            {
+                "new_password1": "ResetSecurePass!582",
+                "new_password2": "ResetSecurePass!582",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("password_reset_complete"),
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("ResetSecurePass!582"))
+
+    def test_invalid_reset_token_does_not_allow_password_change(self):
+        self.client.post(
+            reverse("password_reset"),
+            {"email": self.user.email},
+        )
+
+        match = re.search(
+            r"http://testserver(/accounts/reset/[^\s]+)",
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match)
+
+        reset_path = match.group(1)
+        invalid_path = reset_path.rsplit("/", 2)[0] + "/invalid-token/"
+
+        response = self.client.get(invalid_path)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["validlink"])
+
+    def test_password_reset_post_requires_csrf_token(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+
+        response = csrf_client.get(reverse("password_reset"))
+        self.assertEqual(response.status_code, 200)
+
+        response = csrf_client.post(
+            reverse("password_reset"),
+            {"email": self.user.email},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(len(mail.outbox), 0)

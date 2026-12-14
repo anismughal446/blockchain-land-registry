@@ -596,12 +596,12 @@
                     </button>
 
 
-                    <a
-                        class="btn btn-primary"
-                        href="{% url 'logout' %}"
-                    >
-                        Logout
-                    </a>
+                    <form method="post" action="{% url 'logout' %}" class="d-inline">
+                        {% csrf_token %}
+                        <button class="btn btn-primary" type="submit">
+                            Logout
+                        </button>
+                    </form>
 
                 </div>
 

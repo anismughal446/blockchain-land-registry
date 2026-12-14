@@ -1,6 +1,19 @@
 {% extends 'user/base.html' %}
 {% load static %}
+
+
 {% block content %}
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+>
+<link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"
+>
+
 <style>
     .citizen-add-property-page {
         box-sizing: border-box;
@@ -487,6 +500,87 @@
     }
 }
 
+
+    .citizen-add-property-page .property-map-section {
+        grid-column: 1 / -1;
+        min-width: 0;
+        padding: 18px;
+        border: 1px solid var(--pk-border);
+        border-radius: 14px;
+        background: #f8fbff;
+    }
+
+    .citizen-add-property-page .property-map-section h3 {
+        margin: 0 0 8px;
+        color: var(--pk-navy);
+        font-size: 1.05rem;
+        font-weight: 800;
+    }
+
+    .citizen-add-property-page .property-map-help {
+        margin: 0 0 14px;
+        color: var(--pk-muted);
+        line-height: 1.6;
+    }
+
+    .citizen-add-property-page #property-map {
+        width: 100%;
+        height: 390px;
+        border: 1px solid var(--pk-border);
+        border-radius: 12px;
+        background: #eaf4ff;
+        z-index: 1;
+    }
+
+    .citizen-add-property-page .property-map-status {
+        margin-top: 10px;
+        color: var(--pk-blue-dark);
+        font-size: .9rem;
+        overflow-wrap: anywhere;
+    }
+
+    .citizen-add-property-page .property-map-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-top: 12px;
+    }
+
+    .citizen-add-property-page .property-map-actions button {
+        border: 1px solid #b8d4f0;
+        border-radius: 8px;
+        padding: 8px 12px;
+        color: var(--pk-blue-dark);
+        background: #fff;
+        font-weight: 700;
+    }
+
+    .citizen-add-property-page .property-map-actions button:hover {
+        background: #eaf4ff;
+    }
+
+    .citizen-add-property-page #property-map:focus-visible {
+        outline: 3px solid rgba(40, 120, 199, .3);
+        outline-offset: 3px;
+    }
+
+    .citizen-add-property-page a:focus-visible,
+    .citizen-add-property-page button:focus-visible,
+    .citizen-add-property-page input:focus-visible {
+        outline: 3px solid rgba(40, 120, 199, .3);
+        outline-offset: 3px;
+    }
+
+    @media (max-width: 575.98px) {
+        .citizen-add-property-page .property-map-section {
+            padding: 12px;
+        }
+
+        .citizen-add-property-page #property-map {
+            height: 320px;
+        }
+    }
+
 </style>
 
 <main class="citizen-add-property-page">
@@ -605,6 +699,50 @@
                         </small>
                     </div>
 
+
+                    <div class="property-map-section">
+                        <h3>
+                            <i class="fas fa-map-marked-alt" aria-hidden="true"></i>
+                            Property location and boundary
+                        </h3>
+                        <p class="property-map-help">
+                            Click the map to place your property pin, or drag the pin
+                            to adjust it. Use the polygon drawing tool to outline the
+                            property boundary. You can edit or delete the boundary.
+                            Map information is citizen-provided and is not an official
+                            survey or ownership verification.
+                        </p>
+
+                        <div
+                            id="property-map"
+                            role="application"
+                            aria-label="Map for selecting property location and drawing its boundary"
+                        ></div>
+
+                        <div class="property-map-actions">
+                            <button type="button" id="property-map-clear-pin">
+                                Clear location pin
+                            </button>
+                            <button type="button" id="property-map-clear-boundary">
+                                Clear boundary
+                            </button>
+                        </div>
+
+                        <div id="property-map-status"
+                             class="property-map-status"
+                             role="status" aria-live="polite">
+                            Select a location on the map to place your property pin.
+                        </div>
+
+                        <input type="hidden" name="latitude" id="property-latitude"
+                               value="{{ form_values.latitude|default:'' }}">
+                        <input type="hidden" name="longitude" id="property-longitude"
+                               value="{{ form_values.longitude|default:'' }}">
+                        <input type="hidden" name="boundary_geojson"
+                               id="property-boundary-geojson"
+                               value="{{ form_values.boundary_geojson|default:'' }}">
+                    </div>
+
                     <div class="form-group property-field property-field-full">
                         <label for="property-document">Supporting land document <span class="text-danger">*</span></label>
                         <div class="property-upload-box">
@@ -673,4 +811,208 @@
         </aside>
     </div>
 </main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+        crossorigin=""></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+<script>
+(function () {
+    "use strict";
+
+    const mapElement = document.getElementById("property-map");
+    if (!mapElement || typeof L === "undefined" || !L.Control.Draw) {
+        const status = document.getElementById("property-map-status");
+        if (status) {
+            status.textContent =
+                "The map library could not be loaded. Check your internet connection and reload this page.";
+        }
+        return;
+    }
+
+    const latitudeInput = document.getElementById("property-latitude");
+    const longitudeInput = document.getElementById("property-longitude");
+    const boundaryInput = document.getElementById("property-boundary-geojson");
+    const status = document.getElementById("property-map-status");
+
+    const hasLatitude = latitudeInput.value.trim() !== "";
+    const hasLongitude = longitudeInput.value.trim() !== "";
+
+    let initialCenter = [30.3753, 69.3451];
+    let initialZoom = 5;
+
+    if (hasLatitude && hasLongitude) {
+        const savedLat = Number(latitudeInput.value);
+        const savedLng = Number(longitudeInput.value);
+
+        if (
+            Number.isFinite(savedLat) &&
+            Number.isFinite(savedLng) &&
+            savedLat >= -90 && savedLat <= 90 &&
+            savedLng >= -180 && savedLng <= 180
+        ) {
+            initialCenter = [savedLat, savedLng];
+            initialZoom = 16;
+        }
+    }
+
+    const map = L.map("property-map").setView(initialCenter, initialZoom);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    let marker = null;
+    const boundaryLayers = new L.FeatureGroup();
+    map.addLayer(boundaryLayers);
+
+    function updatePin(latlng) {
+        latitudeInput.value = latlng.lat.toFixed(7);
+        longitudeInput.value = latlng.lng.toFixed(7);
+
+        if (!marker) {
+            marker = L.marker(latlng, { draggable: true }).addTo(map);
+
+            marker.on("dragend", function (event) {
+                updatePin(event.target.getLatLng());
+            });
+        } else {
+            marker.setLatLng(latlng);
+        }
+
+        status.textContent =
+            "Location pin: " + latitudeInput.value +
+            ", " + longitudeInput.value;
+    }
+
+    function syncBoundary() {
+        const layers = boundaryLayers.getLayers();
+
+        if (!layers.length) {
+            boundaryInput.value = "";
+            return;
+        }
+
+        const feature = layers[0].toGeoJSON();
+        if (!feature.geometry || feature.geometry.type !== "Polygon") {
+            boundaryInput.value = "";
+            status.textContent = "Invalid boundary. Please draw a polygon again.";
+            return;
+        }
+
+        // The Django backend expects a Polygon, not a Feature wrapper.
+        boundaryInput.value = JSON.stringify(feature.geometry);
+
+        status.textContent =
+            "Property boundary saved on the map. Remember to submit the form.";
+    }
+
+    map.on("click", function (event) {
+        updatePin(event.latlng);
+    });
+
+    map.addControl(new L.Control.Draw({
+        position: "topleft",
+        draw: {
+            polygon: {
+                allowIntersection: false,
+                showArea: false,
+                shapeOptions: {
+                    color: "#2878c7",
+                    weight: 3,
+                    fillColor: "#2878c7",
+                    fillOpacity: 0.18
+                }
+            },
+            polyline: false,
+            rectangle: false,
+            circle: false,
+            circlemarker: false,
+            marker: false
+        },
+        edit: {
+            featureGroup: boundaryLayers,
+            remove: true
+        }
+    }));
+
+    map.on(L.Draw.Event.CREATED, function (event) {
+        boundaryLayers.clearLayers();
+        boundaryLayers.addLayer(event.layer);
+        syncBoundary();
+    });
+
+    map.on(L.Draw.Event.EDITED, syncBoundary);
+
+    map.on(L.Draw.Event.DELETED, function () {
+        syncBoundary();
+        status.textContent = "Property boundary cleared.";
+    });
+
+    document.getElementById("property-map-clear-pin")
+        .addEventListener("click", function () {
+            if (marker) {
+                map.removeLayer(marker);
+                marker = null;
+            }
+
+            latitudeInput.value = "";
+            longitudeInput.value = "";
+            status.textContent = "Location pin cleared.";
+        });
+
+    document.getElementById("property-map-clear-boundary")
+        .addEventListener("click", function () {
+            boundaryLayers.clearLayers();
+            boundaryInput.value = "";
+            status.textContent = "Property boundary cleared.";
+        });
+
+    // Restore the pin after a validation error.
+    if (hasLatitude && hasLongitude) {
+        const lat = Number(latitudeInput.value);
+        const lng = Number(longitudeInput.value);
+
+        if (
+            Number.isFinite(lat) && Number.isFinite(lng) &&
+            lat >= -90 && lat <= 90 &&
+            lng >= -180 && lng <= 180
+        ) {
+            updatePin(L.latLng(lat, lng));
+        }
+    }
+
+    // Restore the drawn boundary after a validation error.
+    if (boundaryInput.value.trim()) {
+        try {
+            const savedBoundary = JSON.parse(boundaryInput.value);
+            const restoredLayer = L.geoJSON(savedBoundary);
+
+            restoredLayer.eachLayer(function (layer) {
+                boundaryLayers.addLayer(layer);
+            });
+
+            if (boundaryLayers.getLayers().length) {
+                map.fitBounds(boundaryLayers.getBounds(), {
+                    padding: [20, 20],
+                    maxZoom: 17
+                });
+                status.textContent =
+                    "Previously submitted map boundary restored. You can edit it.";
+            }
+        } catch (error) {
+            status.textContent =
+                "The previously entered boundary could not be displayed. Please draw it again.";
+        }
+    }
+
+    // Leaflet needs a size refresh after the page layout is ready.
+    window.setTimeout(function () {
+        map.invalidateSize();
+    }, 150);
+})();
+</script>
+
 {% endblock %}

@@ -14,7 +14,10 @@
         <h1 class="h4 text-danger">Portal access not available</h1>
         <p>Your account does not currently have an active government role and area assignment.</p>
         <p>Contact your authorized system administrator to review your role and jurisdiction assignment.</p>
-        <a href="/accounts/logout/" class="btn btn-secondary">Log out</a>
+        <form method="post" action="/accounts/logout/" class="d-inline">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary">Log out</button>
+        </form>
         <a href="/accounts/login/" class="btn btn-primary">Login page</a>
       </div>
     </div>

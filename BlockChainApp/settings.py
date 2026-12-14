@@ -34,6 +34,13 @@ SECRET_KEY = env("SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env("DEBUG")
 
+# NADRA mock verification is development-only unless explicitly enabled.
+NADRA_MOCK_ENABLED = env.bool(
+    "NADRA_MOCK_ENABLED",
+    default=DEBUG,
+)
+
+
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
 SITE_BASE_URL = env("SITE_BASE_URL", default="http://127.0.0.1:8001")

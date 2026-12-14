@@ -68,6 +68,24 @@ class Land(BaseModel):
         choices=[("residential", "Residential"), ("commercial", "Commercial"), ("agricultural", "Agricultural")],
         default="residential",
     )
+    # Citizen-submitted map location; not official survey data.
+    latitude = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        null=True,
+        blank=True,
+    )
+    longitude = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        null=True,
+        blank=True,
+    )
+    boundary_geojson = models.JSONField(
+        null=True,
+        blank=True,
+        default=None,
+    )
 
 class Request(BaseModel):
     class Meta:

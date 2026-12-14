@@ -1,0 +1,12 @@
+{% extends "registration/password_base.html" %}
+{% block page_title %}Password Reset Complete{% endblock %}
+{% block heading %}Password Reset Complete{% endblock %}
+{% block intro %}Your password has been reset successfully. You can now sign in using your new password.{% endblock %}
+{% block content %}
+<div class="notice">
+    <i class="fas fa-check-circle mr-2"></i>
+    Your password has been updated.
+</div>
+<a class="primary-button btn d-flex align-items-center justify-content-center mt-4"
+   href="{% url 'login' %}">Sign In</a>
+{% endblock %}

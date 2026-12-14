@@ -84,6 +84,85 @@ class SignUpForm(UserCreationForm):
         return cleaned_data
 
 
+class UserProfileForm(forms.ModelForm):
+    email = forms.EmailField(
+        required=True,
+        label="Email Address",
+        widget=forms.EmailInput(attrs={
+            "class": "form-control",
+            "autocomplete": "email",
+        }),
+    )
+
+    phone = forms.CharField(
+        required=False,
+        max_length=20,
+        label="Mobile Number",
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "03XXXXXXXXX or +923XXXXXXXXX",
+            "autocomplete": "tel",
+        }),
+    )
+
+    class Meta:
+        model = User
+        fields = (
+            "first_name",
+            "last_name",
+            "email",
+            "phone",
+            "address",
+            "account_type",
+        )
+        widgets = {
+            "first_name": forms.TextInput(attrs={
+                "class": "form-control",
+                "autocomplete": "given-name",
+            }),
+            "last_name": forms.TextInput(attrs={
+                "class": "form-control",
+                "autocomplete": "family-name",
+            }),
+            "address": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 3,
+                "placeholder": "Enter your current address",
+            }),
+            "account_type": forms.Select(attrs={
+                "class": "form-control",
+            }),
+        }
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+
+        duplicate = User.objects.filter(
+            email__iexact=email
+        ).exclude(pk=self.instance.pk)
+
+        if duplicate.exists():
+            raise forms.ValidationError(
+                "An account with this email address already exists."
+            )
+
+        return email
+
+    def clean_phone(self):
+        phone = (self.cleaned_data.get("phone") or "").strip()
+
+        if phone and not re.fullmatch(
+            r"(?:03[0-9]{9}|\+923[0-9]{9})",
+            phone
+        ):
+            raise forms.ValidationError(
+                "Enter a valid Pakistani mobile number: "
+                "03XXXXXXXXX or +923XXXXXXXXX."
+            )
+
+        return phone
+
+
 class GovernmentLandParcelForm(forms.ModelForm):
     class Meta:
         model = models.GovernmentLandParcel

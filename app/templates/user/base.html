@@ -51,6 +51,14 @@
                     <span>Dashboard</span></a>
             </li>
 
+            <!-- Citizen Profile -->
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'user-profile' %}">
+                    <i class="fas fa-user-cog" style="color:white"></i>
+                    <span>My Profile</span>
+                </a>
+            </li>
+
             <!-- Divider -->
             <hr class="sidebar-divider">
 
@@ -183,7 +191,10 @@
             <div class="modal-body">Select "Logout" below if you are ready to end your current session.</div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" type="button" data-dismiss="modal">Cancel</button>
-                <a class="btn btn-primary" href="{% url 'logout' %}">Logout</a>
+                <form method="post" action="{% url 'logout' %}" class="d-inline">
+                    {% csrf_token %}
+                    <button class="btn btn-primary" type="submit">Logout</button>
+                </form>
             </div>
         </div>
     </div>
