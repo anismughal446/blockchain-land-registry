@@ -34,12 +34,14 @@ class FraudAlertTests(TestCase):
         self.client.force_login(self.fbr, backend=B)
         self.assertEqual(self.client.get(URL).status_code, 200)
 
-    def test_many_properties_one_cnic_flagged(self):
+    def test_multiple_properties_under_one_cnic_are_not_flagged(self):
         for i in range(5):
             self._land(i)
         self.client.force_login(self.fbr, backend=B)
         r = self.client.get(URL)
-        self.assertIn(b"1111111111111", r.content)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn(b"1111111111111", r.content)
+        self.assertNotIn(b"One CNIC", r.content)
 
     def test_open_offer_on_mortgaged_land_flagged(self):
         land = self._land(9)

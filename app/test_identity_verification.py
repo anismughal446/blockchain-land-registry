@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -768,3 +768,36 @@ class NadraMockEndpointSecurityTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+    def test_mock_endpoint_rejects_unauthenticated_user(self):
+        anonymous_client = Client()
+        response = anonymous_client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+        self.verification.refresh_from_db()
+        self.assertEqual(self.verification.cnic_status, "pending")
+        self.assertEqual(self.verification.biometric_status, "pending")
+
+    @override_settings(NADRA_MOCK_ENABLED=True)
+    def test_mock_endpoint_rejects_post_without_csrf_token(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(
+            self.buyer,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = csrf_client.post(
+            self.mock_url,
+            {"verification_id": self.verification.pk},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.verification.refresh_from_db()
+        self.assertEqual(self.verification.cnic_status, "pending")
+        self.assertEqual(self.verification.biometric_status, "pending")

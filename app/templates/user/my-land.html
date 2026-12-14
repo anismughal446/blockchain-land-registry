@@ -439,6 +439,35 @@
     }
 }
 
+
+/* Citizen-submitted property map preview */
+.citizen-properties-page .citizen-property-map {
+    margin: 18px 0;
+    padding: 15px;
+    border: 1px solid #dce7f2;
+    border-radius: 11px;
+    background: #f8fbff;
+}
+.citizen-properties-page .citizen-property-map .map-disclaimer {
+    margin: 10px 0 0;
+    color: #52677d;
+    font-size: .82rem;
+    line-height: 1.5;
+}
+.citizen-properties-page .citizen-property-map-canvas {
+    width: 100%;
+    height: 270px;
+    margin-top: 12px;
+    border: 1px solid #dce7f2;
+    border-radius: 9px;
+    background: #eaf4ff;
+}
+.citizen-properties-page .citizen-property-map-status {
+    margin-top: 8px;
+    color: #52677d;
+    font-size: .85rem;
+}
+
 </style>
 
 <div class="citizen-properties-page">
@@ -483,6 +512,42 @@
                             <h3 style="color:black">{{ i.area }} Sq. Ft.</h3>
                             <p class="card-text"><strong>Address:</strong> {{ i.address }}</p>
                             <p><strong>Price:</strong> {{ i.price }}</p>
+
+                            {% if i.latitude is not None or i.boundary_geojson %}
+                                <section class="citizen-property-map"
+                                         aria-label="Citizen-submitted property map">
+                                    <h6 class="text-primary mb-2">
+                                        Property Location &amp; Boundary
+                                    </h6>
+
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm citizen-property-map-toggle"
+                                            data-map-id="citizen-property-map-{{ i.id }}"
+                                            data-latitude="{{ i.latitude|default_if_none:'' }}"
+                                            data-longitude="{{ i.longitude|default_if_none:'' }}">
+                                        Show Property Map
+                                    </button>
+
+                                    <div id="citizen-property-map-{{ i.id }}"
+                                         class="citizen-property-map-canvas"
+                                         hidden></div>
+
+                                    <p class="map-disclaimer">
+                                        Citizen-submitted location and boundary.
+                                        This map is not official cadastral verification
+                                        and does not independently prove ownership,
+                                        survey measurements, or legal boundaries.
+                                    </p>
+
+                                    <p class="citizen-property-map-status"
+                                       aria-live="polite"></p>
+
+                                    {% if i.boundary_geojson %}
+                                        {{ i.boundary_geojson|json_script:"property-boundary-json" }}
+                                    {% endif %}
+                                </section>
+                            {% endif %}
+
 
                             <p>
                                 <strong>Marketplace:</strong>
@@ -1138,5 +1203,153 @@
         <!-- /.container-fluid -->
     </div>
     <!-- End of Main Content -->
+
+
+<script>
+(function () {
+    "use strict";
+
+    var leafletPromise = null;
+
+    function loadLeaflet() {
+        if (window.L) {
+            return Promise.resolve();
+        }
+
+        if (leafletPromise) {
+            return leafletPromise;
+        }
+
+        leafletPromise = new Promise(function (resolve, reject) {
+            var css = document.createElement("link");
+            css.rel = "stylesheet";
+            css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+            document.head.appendChild(css);
+
+            var js = document.createElement("script");
+            js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+            js.onload = resolve;
+            js.onerror = function () {
+                leafletPromise = null;
+                reject(new Error("The map library could not be loaded."));
+            };
+            document.head.appendChild(js);
+        });
+
+        return leafletPromise;
+    }
+
+    function initializeMap(button) {
+        var mapId = button.getAttribute("data-map-id");
+        var mapElement = document.getElementById(mapId);
+        var section = button.closest(".citizen-property-map");
+        var status = section.querySelector(".citizen-property-map-status");
+
+        mapElement.hidden = false;
+        button.disabled = true;
+        status.textContent = "Loading property map...";
+
+        loadLeaflet().then(function () {
+            if (mapElement._propertyMap) {
+                mapElement._propertyMap.invalidateSize();
+                button.textContent = "Hide Property Map";
+                button.disabled = false;
+                return;
+            }
+
+            var latitudeText = button.getAttribute("data-latitude");
+            var longitudeText = button.getAttribute("data-longitude");
+            var map = L.map(mapElement);
+            mapElement._propertyMap = map;
+
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution: "&copy; OpenStreetMap contributors"
+            }).addTo(map);
+
+            var layers = [];
+
+            if (latitudeText && longitudeText) {
+                var latitude = Number(latitudeText);
+                var longitude = Number(longitudeText);
+
+                if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                    layers.push(L.marker([latitude, longitude])
+                        .addTo(map)
+                        .bindPopup("Citizen-submitted property location"));
+                }
+            }
+
+            var boundaryElement = section.querySelector(
+                "script.property-boundary-json, script[type='application/json']"
+            );
+
+            if (boundaryElement) {
+                try {
+                    var boundary = JSON.parse(boundaryElement.textContent);
+                    var polygon = L.geoJSON(boundary, {
+                        style: {
+                            color: "#15549a",
+                            weight: 3,
+                            fillColor: "#2878c7",
+                            fillOpacity: 0.20
+                        }
+                    }).addTo(map);
+
+                    layers.push(polygon);
+                } catch (error) {
+                    status.textContent = "The saved boundary could not be displayed.";
+                }
+            }
+
+            if (layers.length) {
+                var group = L.featureGroup(layers);
+                map.fitBounds(group.getBounds().pad(0.15));
+                if (map.getZoom() > 17) {
+                    map.setZoom(17);
+                }
+            } else {
+                map.setView([30.3753, 69.3451], 5);
+            }
+
+            window.setTimeout(function () {
+                map.invalidateSize();
+            }, 100);
+
+            button.textContent = "Hide Property Map";
+            button.disabled = false;
+
+            if (!status.textContent) {
+                status.textContent =
+                    "Map data is citizen-submitted and is not an official land survey.";
+            }
+        }).catch(function () {
+            mapElement.hidden = true;
+            status.textContent =
+                "Map unavailable. Check your internet connection and try again.";
+            button.disabled = false;
+        });
+    }
+
+    document.addEventListener("click", function (event) {
+        var button = event.target.closest(".citizen-property-map-toggle");
+        if (!button) {
+            return;
+        }
+
+        var mapElement = document.getElementById(
+            button.getAttribute("data-map-id")
+        );
+
+        if (!mapElement.hidden && mapElement._propertyMap) {
+            mapElement.hidden = true;
+            button.textContent = "Show Property Map";
+            return;
+        }
+
+        initializeMap(button);
+    });
+})();
+</script>
 
     {% endblock %}

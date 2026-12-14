@@ -69,11 +69,27 @@ class SignUpForm(UserCreationForm):
                 'Minimum 5 characters required'
             )
 
-        if cnic and not re.fullmatch(r"[0-9]{13}", cnic):
-            self.add_error(
-                'cnic',
-                'CNIC must contain exactly 13 digits (0-9).'
-            )
+        if cnic:
+            cnic = cnic.strip()
+            cleaned_data['cnic'] = cnic
+
+            if not re.fullmatch(r"[0-9]{13}", cnic):
+                self.add_error(
+                    'cnic',
+                    'CNIC must contain exactly 13 digits (0-9).'
+                )
+            else:
+                existing_cnic = User.objects.filter(cnic=cnic)
+                if self.instance and self.instance.pk:
+                    existing_cnic = existing_cnic.exclude(
+                        pk=self.instance.pk
+                    )
+
+                if existing_cnic.exists():
+                    self.add_error(
+                        'cnic',
+                        'An account with this CNIC is already registered.'
+                    )
 
         if not wallet:
             self.add_error(

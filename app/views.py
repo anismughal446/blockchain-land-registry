@@ -2029,6 +2029,175 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
     MAX_BOUNDARY_JSON_SIZE = 1024 * 1024
     MAX_BOUNDARY_VERTICES = 5000
 
+    @staticmethod
+    def _orientation(a, b, c):
+        """Return the signed orientation of three longitude/latitude points."""
+        return (
+            (b[0] - a[0]) * (c[1] - a[1])
+            - (b[1] - a[1]) * (c[0] - a[0])
+        )
+
+    @classmethod
+    def _point_on_segment(cls, point, a, b):
+        return (
+            cls._orientation(a, b, point) == 0
+            and min(a[0], b[0]) <= point[0] <= max(a[0], b[0])
+            and min(a[1], b[1]) <= point[1] <= max(a[1], b[1])
+        )
+
+    @classmethod
+    def _segments_intersect(cls, a, b, c, d):
+        o1 = cls._orientation(a, b, c)
+        o2 = cls._orientation(a, b, d)
+        o3 = cls._orientation(c, d, a)
+        o4 = cls._orientation(c, d, b)
+
+        if ((o1 > 0 and o2 < 0) or (o1 < 0 and o2 > 0)) and (
+            (o3 > 0 and o4 < 0) or (o3 < 0 and o4 > 0)
+        ):
+            return True
+
+        return (
+            (o1 == 0 and cls._point_on_segment(c, a, b))
+            or (o2 == 0 and cls._point_on_segment(d, a, b))
+            or (o3 == 0 and cls._point_on_segment(a, c, d))
+            or (o4 == 0 and cls._point_on_segment(b, c, d))
+        )
+
+    @classmethod
+    def _point_in_ring(cls, point, ring):
+        """Return True for points inside or on the polygon boundary."""
+        inside = False
+
+        for index in range(len(ring) - 1):
+            a = ring[index]
+            b = ring[index + 1]
+
+            if cls._point_on_segment(point, a, b):
+                return True
+
+            if (a[1] > point[1]) != (b[1] > point[1]):
+                crossing_x = (
+                    a[0]
+                    + (point[1] - a[1])
+                    * (b[0] - a[0])
+                    / (b[1] - a[1])
+                )
+                if point[0] < crossing_x:
+                    inside = not inside
+
+        return inside
+
+    @classmethod
+    def _validate_polygon_ring(cls, ring):
+        """Validate a single closed, non-degenerate, non-self-intersecting ring."""
+        points = []
+
+        for point in ring:
+            if (
+                not isinstance(point, list)
+                or len(point) != 2
+                or any(
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    for value in point
+                )
+            ):
+                raise ValueError(
+                    "Boundary points must contain longitude and latitude numbers."
+                )
+
+            try:
+                lon = Decimal(str(point[0]))
+                lat = Decimal(str(point[1]))
+            except (InvalidOperation, ValueError):
+                raise ValueError("Boundary coordinates must be valid numbers.")
+
+            if not lon.is_finite() or not lat.is_finite():
+                raise ValueError("Boundary coordinates must be finite numbers.")
+
+            if not Decimal("-180") <= lon <= Decimal("180"):
+                raise ValueError("Boundary longitude is outside valid limits.")
+
+            if not Decimal("-90") <= lat <= Decimal("90"):
+                raise ValueError("Boundary latitude is outside valid limits.")
+
+            points.append((lon, lat))
+
+        if points[0] != points[-1]:
+            raise ValueError("Each property boundary ring must be closed.")
+
+        if len(set(points[:-1])) < 3:
+            raise ValueError(
+                "The property boundary needs at least 3 distinct points."
+            )
+
+        edge_count = len(points) - 1
+
+        for index in range(edge_count):
+            if points[index] == points[index + 1]:
+                raise ValueError(
+                    "The property boundary contains consecutive duplicate points."
+                )
+
+        twice_area = sum(
+            points[index][0] * points[index + 1][1]
+            - points[index + 1][0] * points[index][1]
+            for index in range(edge_count)
+        )
+
+        if twice_area == 0:
+            raise ValueError(
+                "The property boundary must enclose an area greater than zero."
+            )
+
+        # Check non-adjacent edges for crossings or touching.
+        # Sorting by minimum longitude avoids comparing many distant edges.
+        edges = []
+
+        for index in range(edge_count):
+            a = points[index]
+            b = points[index + 1]
+            edges.append((
+                min(a[0], b[0]),
+                max(a[0], b[0]),
+                min(a[1], b[1]),
+                max(a[1], b[1]),
+                index,
+                a,
+                b,
+            ))
+
+        edges.sort(key=lambda edge: edge[0])
+
+        for position, edge in enumerate(edges):
+            min_x, max_x, min_y, max_y, index, a, b = edge
+
+            other_position = position + 1
+            while other_position < len(edges):
+                other = edges[other_position]
+                other_min_x, other_max_x, other_min_y, other_max_y, other_index, c, d = other
+
+                if other_min_x > max_x:
+                    break
+
+                other_position += 1
+
+                if (
+                    (index - other_index) % edge_count in (1, edge_count - 1)
+                ):
+                    continue
+
+                if other_max_y < min_y or other_min_y > max_y:
+                    continue
+
+                if cls._segments_intersect(a, b, c, d):
+                    raise ValueError(
+                        "The property boundary must not cross or touch itself."
+                    )
+
+        return points
+
     @classmethod
     def parse_map_submission(cls, latitude_raw, longitude_raw, boundary_raw):
         """Validate optional citizen-submitted map pin and Polygon GeoJSON."""
@@ -2085,60 +2254,35 @@ class UserAddLand(LoginRequiredMixin, TemplateView):
                 raise ValueError("The property boundary must be a GeoJSON Polygon.")
 
             rings = boundary.get("coordinates")
+
             if not isinstance(rings, list) or not rings:
                 raise ValueError("The property boundary has no polygon coordinates.")
 
-            vertex_count = 0
+            # The current Leaflet interface draws one exterior ring only.
+            if len(rings) != 1:
+                raise ValueError(
+                    "Property boundaries must contain one exterior ring. "
+                    "Interior holes are not supported by the drawing interface."
+                )
 
-            for ring in rings:
-                if not isinstance(ring, list) or len(ring) < 4:
+            ring = rings[0]
+
+            if not isinstance(ring, list) or len(ring) < 4:
+                raise ValueError(
+                    "The boundary needs at least 3 points and a closing point."
+                )
+
+            if len(ring) > cls.MAX_BOUNDARY_VERTICES:
+                raise ValueError("The property boundary contains too many points.")
+
+            validated_ring = cls._validate_polygon_ring(ring)
+
+            if latitude is not None:
+                pin = (longitude, latitude)
+
+                if not cls._point_in_ring(pin, validated_ring):
                     raise ValueError(
-                        "Each boundary ring needs at least 3 points and a closing point."
-                    )
-
-                if ring[0] != ring[-1]:
-                    raise ValueError("Each property boundary ring must be closed.")
-
-                distinct_points = set()
-
-                for point in ring:
-                    if (
-                        not isinstance(point, list)
-                        or len(point) != 2
-                        or any(
-                            isinstance(value, bool)
-                            or not isinstance(value, (int, float))
-                            for value in point
-                        )
-                    ):
-                        raise ValueError(
-                            "Boundary points must contain longitude and latitude numbers."
-                        )
-
-                    try:
-                        lon = Decimal(str(point[0]))
-                        lat = Decimal(str(point[1]))
-                    except (InvalidOperation, ValueError):
-                        raise ValueError("Boundary coordinates must be valid numbers.")
-
-                    if not lon.is_finite() or not lat.is_finite():
-                        raise ValueError("Boundary coordinates must be finite numbers.")
-
-                    if not Decimal("-180") <= lon <= Decimal("180"):
-                        raise ValueError("Boundary longitude is outside valid limits.")
-
-                    if not Decimal("-90") <= lat <= Decimal("90"):
-                        raise ValueError("Boundary latitude is outside valid limits.")
-
-                    distinct_points.add((point[0], point[1]))
-                    vertex_count += 1
-
-                    if vertex_count > cls.MAX_BOUNDARY_VERTICES:
-                        raise ValueError("The property boundary contains too many points.")
-
-                if len(distinct_points) < 3:
-                    raise ValueError(
-                        "Each boundary ring must contain at least 3 distinct points."
+                        "The map pin must be inside or on the property boundary."
                     )
 
         return latitude, longitude, boundary

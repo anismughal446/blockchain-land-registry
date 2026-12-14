@@ -2084,6 +2084,127 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertContains(response, "must be closed", status_code=400)
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
+    def test_self_intersecting_polygon_is_rejected(self):
+        from app.views import UserAddLand
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [0, 0],
+                [4, 4],
+                [0, 4],
+                [3, 0],
+                [0, 0],
+            ]],
+        }
+
+        with self.assertRaisesMessage(ValueError, "must not cross or touch itself"):
+            UserAddLand.parse_map_submission(
+                "", "", __import__("json").dumps(boundary)
+            )
+
+    def test_map_pin_on_polygon_boundary_is_accepted(self):
+        import json
+        from app.views import UserAddLand
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0490, 33.6840],
+                [73.0480, 33.6860],
+                [73.0470, 33.6840],
+            ]],
+        }
+
+        latitude, longitude, parsed = UserAddLand.parse_map_submission(
+            "33.6840",
+            "73.0480",
+            json.dumps(boundary),
+        )
+
+        self.assertEqual(latitude, Decimal("33.6840"))
+        self.assertEqual(longitude, Decimal("73.0480"))
+        self.assertEqual(parsed["type"], "Polygon")
+
+    def test_zero_area_polygon_is_rejected(self):
+        from app.views import UserAddLand
+        import json
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0480, 33.6840],
+                [73.0490, 33.6840],
+                [73.0470, 33.6840],
+            ]],
+        }
+
+        with self.assertRaisesMessage(ValueError, "enclose an area"):
+            UserAddLand.parse_map_submission("", "", json.dumps(boundary))
+
+    def test_consecutive_duplicate_polygon_points_are_rejected(self):
+        from app.views import UserAddLand
+        import json
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0480, 33.6840],
+                [73.0480, 33.6840],
+                [73.0480, 33.6850],
+                [73.0470, 33.6840],
+            ]],
+        }
+
+        with self.assertRaisesMessage(ValueError, "consecutive duplicate"):
+            UserAddLand.parse_map_submission("", "", json.dumps(boundary))
+
+    def test_map_pin_outside_polygon_is_rejected(self):
+        from app.views import UserAddLand
+        import json
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0480, 33.6840],
+                [73.0480, 33.6850],
+                [73.0470, 33.6840],
+            ]],
+        }
+
+        with self.assertRaisesMessage(ValueError, "must be inside"):
+            UserAddLand.parse_map_submission(
+                "33.6900", "73.0500", json.dumps(boundary)
+            )
+
+    def test_polygon_with_unsupported_interior_ring_is_rejected(self):
+        from app.views import UserAddLand
+        import json
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [73.0470, 33.6840],
+                    [73.0500, 33.6840],
+                    [73.0500, 33.6870],
+                    [73.0470, 33.6840],
+                ],
+                [
+                    [73.0480, 33.6850],
+                    [73.0490, 33.6850],
+                    [73.0480, 33.6850],
+                ],
+            ],
+        }
+
+        with self.assertRaisesMessage(ValueError, "one exterior ring"):
+            UserAddLand.parse_map_submission("", "", json.dumps(boundary))
+
     def test_zero_area_is_rejected_without_creating_property(self):
         self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
         payload = self.valid_payload()
@@ -2564,3 +2685,82 @@ class PasswordSecurityTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_password_change_invalidates_other_sessions(self):
+        self.client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        second_client = Client()
+        second_client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        response = self.client.post(
+            reverse("password_change"),
+            {
+                "old_password": "InitialSecurePass!938",
+                "new_password1": "ChangedSecurePass!482",
+                "new_password2": "ChangedSecurePass!482",
+            },
+        )
+
+        self.assertRedirects(response, reverse("password_change_done"))
+
+        # Current session should remain authenticated.
+        self.assertIn("_auth_user_id", self.client.session)
+
+        # The second session should be logged out on its next request.
+        second_response = second_client.get(reverse("password_change"))
+
+        self.assertEqual(second_response.status_code, 302)
+        self.assertIn(reverse("login"), second_response["Location"])
+        self.assertNotIn("_auth_user_id", second_client.session)
+
+    def test_password_reset_invalidates_other_sessions(self):
+        second_client = Client()
+        second_client.force_login(
+            self.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+
+        self.client.post(
+            reverse("password_reset"),
+            {"email": self.user.email},
+        )
+
+        self.assertEqual(len(mail.outbox), 1)
+
+        match = re.search(
+            r"http://testserver(/accounts/reset/[^\s]+)",
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match, "Reset URL was not found in the email.")
+
+        response = self.client.get(match.group(1), follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            response.request["PATH_INFO"],
+            {
+                "new_password1": "ResetSecurePass!582",
+                "new_password2": "ResetSecurePass!582",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("password_reset_complete"),
+        )
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("ResetSecurePass!582"))
+
+        # The second session should be invalidated after password reset.
+        second_response = second_client.get(reverse("password_change"))
+
+        self.assertEqual(second_response.status_code, 302)
+        self.assertIn(reverse("login"), second_response["Location"])
+        self.assertNotIn("_auth_user_id", second_client.session)

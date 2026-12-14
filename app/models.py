@@ -11,6 +11,13 @@ from django.core.validators import MinValueValidator
 class User(AbstractUser):
     class Meta:
         ordering = ("-pk",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("cnic",),
+                condition=~models.Q(cnic=""),
+                name="unique_nonempty_user_cnic",
+            ),
+        ]
     cnic = models.CharField(max_length=13)
     wallet = models.CharField(max_length=125, unique=True)
     private = models.CharField(max_length=125, blank=True, default='')
