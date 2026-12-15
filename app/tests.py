@@ -235,6 +235,80 @@ class GovernmentWorkflowTests(TestCase):
         self.assertNotContains(response, other_land.survey_no)
         self.assertNotContains(response, "Private test property")
 
+    def test_citizen_my_land_renders_multiple_property_maps_independently(self):
+        first_boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0480, 33.6840],
+                [73.0480, 33.6850],
+                [73.0470, 33.6840],
+            ]],
+        }
+        second_boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [72.9900, 33.7000],
+                [72.9910, 33.7000],
+                [72.9910, 33.7010],
+                [72.9900, 33.7000],
+            ]],
+        }
+
+        self.land.boundary_geojson = first_boundary
+        self.land.latitude = Decimal("33.6844000")
+        self.land.longitude = Decimal("73.0479000")
+        self.land.save(
+            update_fields=[
+                "boundary_geojson",
+                "latitude",
+                "longitude",
+                "updated_at",
+            ]
+        )
+
+        second_land = Land.objects.create(
+            user=self.citizen,
+            area=8,
+            address="Second test property, Islamabad",
+            price=300000,
+            survey_no="TEST-MULTI-MAP-002",
+            document=SimpleUploadedFile(
+                "second-map-document.txt",
+                b"second property document",
+                content_type="text/plain",
+            ),
+            latitude=Decimal("33.7004000"),
+            longitude=Decimal("72.9905000"),
+            boundary_geojson=second_boundary,
+        )
+
+        self.client.force_login(
+            self.citizen,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+        response = self.client.get(reverse("my-land"))
+
+        self.assertEqual(response.status_code, 200)
+
+        for land in (self.land, second_land):
+            self.assertContains(
+                response,
+                'data-map-id="citizen-property-map-{}"'.format(land.pk),
+            )
+            self.assertContains(
+                response,
+                'id="citizen-property-map-{}"'.format(land.pk),
+            )
+            self.assertContains(
+                response,
+                'id="{}"'.format(land.pk),
+            )
+
+        self.assertContains(response, "73.047")
+        self.assertContains(response, "72.990")
+        self.assertContains(response, "TEST-MULTI-MAP-002")
+
     def test_my_land_fard_button_matches_latest_request_status(self):
         self.land.verfy = True
         self.land.save(update_fields=["verfy"])

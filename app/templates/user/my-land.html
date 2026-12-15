@@ -543,7 +543,9 @@
                                        aria-live="polite"></p>
 
                                     {% if i.boundary_geojson %}
-                                        {{ i.boundary_geojson|json_script:"property-boundary-json" }}
+                                        {% with boundary_script_id=i.id|stringformat:"s" %}
+                                            {{ i.boundary_geojson|json_script:boundary_script_id }}
+                                        {% endwith %}
                                     {% endif %}
                                 </section>
                             {% endif %}
