@@ -10867,7 +10867,7 @@ a:focus {
 }
 
 .bg-register-image {
-  background: url("./img/banner.png");
+  background: url("../img/banner.png");
   background-position: center;
   background-size: cover;
 }
