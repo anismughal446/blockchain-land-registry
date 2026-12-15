@@ -2041,6 +2041,64 @@ class PropertyRegistrationValidationTests(TestCase):
         self.assertContains(response, "latitude must be between", status_code=400)
         self.assertFalse(Land.objects.filter(user=self.user).exists())
 
+    def test_geojson_at_maximum_size_is_accepted(self):
+        import json
+        from app.views import UserAddLand
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0480, 33.6840],
+                [73.0480, 33.6850],
+                [73.0470, 33.6840],
+            ]],
+        }
+
+        compact = json.dumps(boundary, separators=(",", ":"))
+        maximum = UserAddLand.MAX_BOUNDARY_JSON_SIZE
+        self.assertLess(len(compact.encode("utf-8")), maximum)
+
+        padding = maximum - len(compact.encode("utf-8"))
+        boundary_raw = compact[:1] + (" " * padding) + compact[1:]
+
+        self.assertEqual(len(boundary_raw.encode("utf-8")), maximum)
+
+        latitude, longitude, parsed = UserAddLand.parse_map_submission(
+            "", "", boundary_raw
+        )
+
+        self.assertIsNone(latitude)
+        self.assertIsNone(longitude)
+        self.assertEqual(parsed["type"], "Polygon")
+
+    def test_geojson_exceeding_maximum_size_is_rejected(self):
+        import json
+        from app.views import UserAddLand
+
+        boundary = {
+            "type": "Polygon",
+            "coordinates": [[
+                [73.0470, 33.6840],
+                [73.0480, 33.6840],
+                [73.0480, 33.6850],
+                [73.0470, 33.6840],
+            ]],
+        }
+
+        compact = json.dumps(boundary, separators=(",", ":"))
+        maximum = UserAddLand.MAX_BOUNDARY_JSON_SIZE
+
+        padding = maximum + 1 - len(compact.encode("utf-8"))
+        boundary_raw = compact[:1] + (" " * padding) + compact[1:]
+
+        self.assertEqual(len(boundary_raw.encode("utf-8")), maximum + 1)
+
+        with self.assertRaisesMessage(
+            ValueError, "The property boundary is too large."
+        ):
+            UserAddLand.parse_map_submission("", "", boundary_raw)
+
     def test_malformed_boundary_geojson_is_rejected(self):
         self.client.force_login(
             self.user,
