@@ -39,7 +39,7 @@ class OfficialRecordCreateTests(TestCase):
         models.GovernmentWorkflowCase.objects.create(
             land=land, administrative_area=area,
             administrative_area_confirmed=True, application_no="APP-" + survey,
-            stage="registrar", status="in_review", submitted_by=self.citizen)
+            stage="approved", status="approved", submitted_by=self.citizen)
         return land
 
     def _data(self, land, **extra):
@@ -91,3 +91,90 @@ class OfficialRecordCreateTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertFalse(models.OfficialLandRecord.objects.filter(
             land=self.land).exists())
+
+    def test_registration_rejected_before_final_approval(self):
+        workflow = self.land.government_workflow
+        self.client.force_login(self.officer, backend=B)
+
+        for stage in ("patwari", "kanungo", "tehsildar", "registrar"):
+            workflow.stage = stage
+            workflow.status = "in_review"
+            workflow.save()
+
+            response = self.client.post(URL, self._data(self.land))
+
+            self.assertEqual(response.status_code, 200, stage)
+            self.assertFalse(
+                models.OfficialLandRecord.objects.filter(
+                    land=self.land
+                ).exists(),
+                stage,
+            )
+
+    def test_registration_rejected_for_rejected_application(self):
+        workflow = self.land.government_workflow
+        workflow.stage = "rejected"
+        workflow.status = "rejected"
+        workflow.save()
+
+        self.client.force_login(self.officer, backend=B)
+        response = self.client.post(URL, self._data(self.land))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            models.OfficialLandRecord.objects.filter(land=self.land).exists()
+        )
+
+    def test_registration_rejected_for_returned_application(self):
+        workflow = self.land.government_workflow
+        workflow.stage = "returned_to_citizen"
+        workflow.status = "returned"
+        workflow.save()
+
+        self.client.force_login(self.officer, backend=B)
+        response = self.client.post(URL, self._data(self.land))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            models.OfficialLandRecord.objects.filter(land=self.land).exists()
+        )
+
+    def test_registration_requires_both_approved_stage_and_status(self):
+        workflow = self.land.government_workflow
+        self.client.force_login(self.officer, backend=B)
+
+        invalid_states = (
+            ("approved", "in_review"),
+            ("registrar", "approved"),
+        )
+
+        for stage, status in invalid_states:
+            workflow.stage = stage
+            workflow.status = status
+            workflow.save()
+
+            response = self.client.post(URL, self._data(self.land))
+
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(
+                models.OfficialLandRecord.objects.filter(
+                    land=self.land
+                ).exists()
+            )
+
+    def test_form_dropdown_excludes_unapproved_applications(self):
+        workflow = self.land.government_workflow
+        self.client.force_login(self.officer, backend=B)
+
+        workflow.stage = "registrar"
+        workflow.status = "in_review"
+        workflow.save()
+
+        response = self.client.get(URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(
+            response,
+            f'<option value="{self.land.pk}"',
+            html=False,
+        )

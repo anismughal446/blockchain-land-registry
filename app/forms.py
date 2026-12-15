@@ -502,6 +502,8 @@ class OfficialLandRecordForm(forms.ModelForm):
             Land.objects.filter(
                 government_workflow__administrative_area_confirmed=True,
                 government_workflow__administrative_area__is_active=True,
+                government_workflow__stage="approved",
+                government_workflow__status="approved",
                 official_record__isnull=True,
             )
             .select_related(
@@ -540,6 +542,15 @@ class OfficialLandRecordForm(forms.ModelForm):
         except models.GovernmentWorkflowCase.DoesNotExist:
             raise forms.ValidationError(
                 "This land has no government workflow."
+            )
+
+        if (
+            workflow.stage != "approved"
+            or workflow.status != "approved"
+        ):
+            raise forms.ValidationError(
+                "The government application must receive final Land Registrar "
+                "approval before an official record can be registered."
             )
 
         if (

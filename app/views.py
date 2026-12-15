@@ -3819,6 +3819,18 @@ class GovernmentOfficialLandRecordCreate(
                 )
 
                 if (
+                    workflow.stage != "approved"
+                    or workflow.status != "approved"
+                ):
+                    form.add_error(
+                        "land",
+                        "The government application must receive final "
+                        "Land Registrar approval before an official record "
+                        "can be registered.",
+                    )
+                    return self.form_invalid(form)
+
+                if (
                     not workflow.administrative_area_confirmed
                     or workflow.administrative_area_id is None
                 ):
