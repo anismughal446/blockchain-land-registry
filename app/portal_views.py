@@ -39,6 +39,7 @@ PORTALS = {
             ("Government Workflows", "/government/workflows/"),
             ("Government Land Records", "/government/land-records/"),
             ("Government Land Parcels", "/government/land-parcels/"),
+            ("Map Corrections", "/government/map-corrections/"),
         ],
     },
     "kanungo": {
@@ -70,6 +71,7 @@ PORTALS = {
             ("Government Land Records", "/government/land-records/"),
             ("Government Land Parcels", "/government/land-parcels/"),
             ("Government Court Cases", "/government/court-cases/"),
+            ("Map Corrections", "/government/map-corrections/"),
         ],
     },
     "registrar": {
@@ -81,6 +83,7 @@ PORTALS = {
             ("Government Land Records", "/government/land-records/"),
             ("Government Land Parcels", "/government/land-parcels/"),
             ("Government Court Cases", "/government/court-cases/"),
+            ("Map Corrections", "/government/map-corrections/"),
         ],
     },
     "fard": {
@@ -159,6 +162,7 @@ PORTALS = {
             ("Verify Users", "/verify-user/"),
             ("Land Transfer History", "/land-transfer-history/"),
             ("All Workflows", "/government/workflows/"),
+            ("Map Corrections", "/government/map-corrections/"),
         ],
     },
 }

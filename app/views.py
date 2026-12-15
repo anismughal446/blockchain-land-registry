@@ -6500,3 +6500,712 @@ def blockchain_reconciliation_incident_claim(request, pk):
         "blockchain-reconciliation-incident-detail",
         pk=pk,
     )
+
+
+# ============================================================
+# CITIZEN LAND MAP CORRECTION SUBMISSION
+# ============================================================
+
+@login_required
+def citizen_land_map_correction(request, land_id):
+    """
+    Allow the owner of a property to submit a map correction request.
+
+    This endpoint never changes the Land geometry. The proposed geometry
+    remains pending until the Land Registrar makes the final decision.
+    """
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    land = get_object_or_404(
+        models.Land.objects.select_related("user"),
+        pk=land_id,
+        user=request.user,
+    )
+
+    official_record = (
+        models.OfficialLandRecord.objects
+        .select_related("administrative_area")
+        .filter(land_id=land.pk)
+        .first()
+    )
+
+    if (
+        official_record is None
+        or official_record.administrative_area_id is None
+        or official_record.administrative_area is None
+        or not official_record.administrative_area.is_active
+    ):
+        messages.error(
+            request,
+            "A linked official land record with an active administrative "
+            "jurisdiction is required before requesting a map correction.",
+        )
+        return redirect("my-land")
+
+    administrative_area = official_record.administrative_area
+
+    active_request = models.LandMapCorrectionRequest.objects.filter(
+        land=land,
+        status__in=("pending_patwari", "pending_registrar"),
+    ).first()
+
+    if active_request:
+        messages.warning(
+            request,
+            "This property already has an active map correction request.",
+        )
+        return redirect("my-land")
+
+    def geometry_snapshot(latitude, longitude, boundary):
+        return {
+            "latitude": str(latitude) if latitude is not None else None,
+            "longitude": str(longitude) if longitude is not None else None,
+            "boundary_geojson": boundary,
+        }
+
+    original_geometry = geometry_snapshot(
+        land.latitude,
+        land.longitude,
+        land.boundary_geojson,
+    )
+
+    form_values = {
+        "latitude": (
+            str(land.latitude) if land.latitude is not None else ""
+        ),
+        "longitude": (
+            str(land.longitude) if land.longitude is not None else ""
+        ),
+        "boundary_geojson": (
+            json.dumps(land.boundary_geojson)
+            if land.boundary_geojson else ""
+        ),
+        "reason": "",
+    }
+
+    def render_form(message=None, status=200):
+        return render(
+            request,
+            "user/land-map-correction.html",
+            {
+                "land": land,
+                "administrative_area": administrative_area,
+                "form_values": form_values,
+                "error_message": message,
+            },
+            status=status,
+        )
+
+    if request.method == "GET":
+        return render_form()
+
+    form_values["latitude"] = (
+        request.POST.get("latitude") or ""
+    ).strip()
+    form_values["longitude"] = (
+        request.POST.get("longitude") or ""
+    ).strip()
+    form_values["boundary_geojson"] = (
+        request.POST.get("boundary_geojson") or ""
+    ).strip()
+    form_values["reason"] = (
+        request.POST.get("reason") or ""
+    ).strip()
+
+    reason = form_values["reason"]
+
+    if not reason:
+        return render_form(
+            "Please explain why the property map needs correction.",
+            status=400,
+        )
+
+    if len(reason) > 5000:
+        return render_form(
+            "The correction reason must not exceed 5,000 characters.",
+            status=400,
+        )
+
+    try:
+        latitude, longitude, boundary = (
+            UserAddLand.parse_map_submission(
+                form_values["latitude"],
+                form_values["longitude"],
+                form_values["boundary_geojson"],
+            )
+        )
+    except ValueError as exc:
+        return render_form(str(exc), status=400)
+
+    # At least one map component must remain.
+    if latitude is None and boundary is None:
+        return render_form(
+            "A property map must contain a location pin, a boundary, or both.",
+            status=400,
+        )
+
+    proposed_geometry = geometry_snapshot(
+        latitude,
+        longitude,
+        boundary,
+    )
+
+    try:
+        with transaction.atomic():
+            # Recheck ownership and official jurisdiction inside the
+            # transaction before creating the request.
+            locked_land = (
+                models.Land.objects
+                .select_for_update()
+                .get(pk=land.pk, user=request.user)
+            )
+
+            current_record = (
+                models.OfficialLandRecord.objects
+                .select_related("administrative_area")
+                .filter(land_id=locked_land.pk)
+                .first()
+            )
+
+            if (
+                current_record is None
+                or current_record.administrative_area_id is None
+                or current_record.administrative_area is None
+                or current_record.administrative_area_id
+                != administrative_area.pk
+                or not current_record.administrative_area.is_active
+            ):
+                return render_form(
+                    "The property's official jurisdiction changed. "
+                    "Please reload the property and try again.",
+                    status=409,
+                )
+
+            locked_geometry = geometry_snapshot(
+                locked_land.latitude,
+                locked_land.longitude,
+                locked_land.boundary_geojson,
+            )
+
+            if locked_geometry != original_geometry:
+                return render_form(
+                    "The property's map changed while you were submitting. "
+                    "Please reload the latest map before submitting again.",
+                    status=409,
+                )
+
+            if models.LandMapCorrectionRequest.objects.filter(
+                land=locked_land,
+                status__in=("pending_patwari", "pending_registrar"),
+            ).exists():
+                messages.warning(
+                    request,
+                    "This property already has an active map correction request.",
+                )
+                return redirect("my-land")
+
+            models.LandMapCorrectionRequest.objects.create(
+                land=locked_land,
+                submitted_by=request.user,
+                original_geometry=original_geometry,
+                proposed_geometry=proposed_geometry,
+                reason=reason,
+                administrative_area=administrative_area,
+                status="pending_patwari",
+            )
+
+    except models.Land.DoesNotExist:
+        return HttpResponse(status=404)
+
+    except IntegrityError:
+        messages.warning(
+            request,
+            "An active map correction request already exists for this property.",
+        )
+        return redirect("my-land")
+
+    messages.success(
+        request,
+        "Your map correction request has been submitted for Patwari inspection. "
+        "Your existing property map has not been changed.",
+    )
+    return redirect("my-land")
+
+
+def _land_map_geometry_snapshot(land):
+    """Return a JSON-safe snapshot of a property's current map geometry."""
+    return {
+        "latitude": (
+            str(land.latitude) if land.latitude is not None else None
+        ),
+        "longitude": (
+            str(land.longitude) if land.longitude is not None else None
+        ),
+        "boundary_geojson": land.boundary_geojson,
+    }
+
+
+def _land_map_correction_roles(user):
+    """Return only the review roles explicitly held by this user."""
+    if not getattr(user, "is_authenticated", False):
+        return ()
+
+    if user.is_superuser:
+        return ("Patwari", "Government Officer", "Land Registrar")
+
+    roles = []
+    if user.groups.filter(
+        name__in=("Patwari", "Government Officer")
+    ).exists():
+        roles.extend(("Patwari", "Government Officer"))
+
+    if user.groups.filter(name="Land Registrar").exists():
+        roles.append("Land Registrar")
+
+    return tuple(roles)
+
+
+def _land_map_correction_can_access(user, correction, roles):
+    """Require an active jurisdiction and a matching role/area assignment."""
+    if (
+        correction.administrative_area_id is None
+        or correction.administrative_area is None
+        or not correction.administrative_area.is_active
+    ):
+        return False
+
+    if user.is_superuser:
+        return True
+
+    if not user.groups.filter(name__in=roles).exists():
+        return False
+
+    return has_area_access(
+        user,
+        correction.administrative_area_id,
+        roles=roles,
+    )
+
+
+@login_required
+def government_land_map_correction_list(request):
+    """Show only map corrections awaiting a stage this officer may review."""
+    user = request.user
+    if user.is_superuser:
+        corrections = models.LandMapCorrectionRequest.objects.filter(
+            status__in=("pending_patwari", "pending_registrar"),
+            administrative_area__is_active=True,
+        )
+    else:
+        roles = _land_map_correction_roles(user)
+        if not roles:
+            return HttpResponse(status=403)
+
+        corrections = models.LandMapCorrectionRequest.objects.none()
+
+        if any(role in roles for role in ("Patwari", "Government Officer")):
+            patwari_cases = (
+                models.LandMapCorrectionRequest.objects.filter(
+                    status="pending_patwari",
+                    administrative_area__is_active=True,
+                )
+            )
+            patwari_cases = scope_queryset_by_area(
+                patwari_cases,
+                user,
+                area_lookup="administrative_area_id",
+                roles=("Patwari", "Government Officer"),
+            )
+            corrections = corrections | patwari_cases
+
+        if "Land Registrar" in roles:
+            registrar_cases = (
+                models.LandMapCorrectionRequest.objects.filter(
+                    status="pending_registrar",
+                    administrative_area__is_active=True,
+                )
+            )
+            registrar_cases = scope_queryset_by_area(
+                registrar_cases,
+                user,
+                area_lookup="administrative_area_id",
+                roles=("Land Registrar",),
+            )
+            corrections = corrections | registrar_cases
+
+    corrections = corrections.select_related(
+        "land",
+        "submitted_by",
+        "administrative_area",
+    ).order_by("-created_at", "-pk")
+
+    return render(
+        request,
+        "dash/land-map-correction-list.html",
+        {"corrections": corrections},
+    )
+
+
+@login_required
+def government_land_map_correction_detail(request, pk):
+    """Review a map correction through Patwari and Registrar stages."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    correction_model = models.LandMapCorrectionRequest
+    user = request.user
+
+    roles = _land_map_correction_roles(user)
+    if not roles:
+        return HttpResponse(status=403)
+
+    base_queryset = correction_model.objects.select_related(
+        "land",
+        "submitted_by",
+        "administrative_area",
+        "patwari_reviewer",
+        "registrar_reviewer",
+    )
+
+    if user.is_superuser:
+        correction = get_object_or_404(base_queryset, pk=pk)
+    else:
+        correction = get_object_or_404(
+            scope_queryset_by_area(
+                base_queryset,
+                user,
+                area_lookup="administrative_area_id",
+                roles=roles,
+            ),
+            pk=pk,
+        )
+
+    def stage_roles(status):
+        if status == "pending_patwari":
+            return ("Patwari", "Government Officer")
+        if status == "pending_registrar":
+            return ("Land Registrar",)
+        return ()
+
+    # Pending requests are visible only to users assigned to the
+    # role responsible for their current review stage. For closed
+    # requests, retain the existing authorized-role history access.
+    access_roles = stage_roles(correction.status) or roles
+
+    if not _land_map_correction_can_access(
+        user,
+        correction,
+        access_roles,
+    ):
+        return HttpResponse(status=404)
+
+    current_stage_roles = stage_roles(correction.status)
+
+    can_review = bool(
+        current_stage_roles
+        and (
+            user.is_superuser
+            or (
+                user.groups.filter(name__in=current_stage_roles).exists()
+                and has_area_access(
+                    user,
+                    correction.administrative_area_id,
+                    roles=current_stage_roles,
+                )
+            )
+        )
+    )
+
+    if request.method == "POST":
+        if not can_review:
+            return HttpResponse(status=403)
+
+        action = (request.POST.get("action") or "").strip()
+        remarks = (request.POST.get("remarks") or "").strip()
+
+        if action == "recommend":
+            if correction.status != "pending_patwari":
+                messages.error(
+                    request,
+                    "This request is no longer awaiting Patwari inspection.",
+                )
+                return redirect(
+                    "government-land-map-correction-detail",
+                    pk=correction.pk,
+                )
+
+            if not remarks:
+                messages.error(
+                    request,
+                    "Enter the Patwari inspection findings before forwarding.",
+                )
+                return redirect(
+                    "government-land-map-correction-detail",
+                    pk=correction.pk,
+                )
+
+        elif action in ("approve", "reject"):
+            if correction.status != "pending_registrar":
+                messages.error(
+                    request,
+                    "This request is not awaiting a Registrar decision.",
+                )
+                return redirect(
+                    "government-land-map-correction-detail",
+                    pk=correction.pk,
+                )
+
+            if not remarks:
+                messages.error(
+                    request,
+                    "Registrar decision remarks are required.",
+                )
+                return redirect(
+                    "government-land-map-correction-detail",
+                    pk=correction.pk,
+                )
+        else:
+            return HttpResponse(status=400)
+
+        try:
+            with transaction.atomic():
+                locked_correction = (
+                    correction_model.objects.select_for_update()
+                    .select_related("administrative_area")
+                    .get(pk=correction.pk)
+                )
+
+                locked_roles = stage_roles(locked_correction.status)
+
+                if not locked_roles:
+                    messages.error(
+                        request,
+                        "This correction has already been decided.",
+                    )
+                    return redirect(
+                        "government-land-map-correction-detail",
+                        pk=correction.pk,
+                    )
+
+                if not _land_map_correction_can_access(
+                    user,
+                    locked_correction,
+                    locked_roles,
+                ):
+                    return HttpResponse(status=403)
+
+                if action == "recommend":
+                    if locked_correction.status != "pending_patwari":
+                        messages.error(
+                            request,
+                            "The request's review stage has changed.",
+                        )
+                        return redirect(
+                            "government-land-map-correction-detail",
+                            pk=correction.pk,
+                        )
+
+                    locked_correction.status = "pending_registrar"
+                    locked_correction.patwari_reviewer = user
+                    locked_correction.patwari_recommendation = remarks
+                    locked_correction.patwari_reviewed_at = timezone.now()
+                    locked_correction.save(
+                        update_fields=[
+                            "status",
+                            "patwari_reviewer",
+                            "patwari_recommendation",
+                            "patwari_reviewed_at",
+                            "updated_at",
+                        ]
+                    )
+                    messages.success(
+                        request,
+                        "Patwari findings forwarded to the Land Registrar.",
+                    )
+
+                else:
+                    if locked_correction.status != "pending_registrar":
+                        messages.error(
+                            request,
+                            "The request's review stage has changed.",
+                        )
+                        return redirect(
+                            "government-land-map-correction-detail",
+                            pk=correction.pk,
+                        )
+
+                    if action == "reject":
+                        locked_correction.status = "rejected"
+                        locked_correction.registrar_reviewer = user
+                        locked_correction.registrar_decision_remarks = remarks
+                        locked_correction.registrar_decided_at = timezone.now()
+                        locked_correction.save(
+                            update_fields=[
+                                "status",
+                                "registrar_reviewer",
+                                "registrar_decision_remarks",
+                                "registrar_decided_at",
+                                "updated_at",
+                            ]
+                        )
+                        messages.success(
+                            request,
+                            "The map correction request has been rejected. "
+                            "The property's existing map was not changed.",
+                        )
+
+                    else:
+                        locked_land = (
+                            models.Land.objects.select_for_update()
+                            .get(pk=locked_correction.land_id)
+                        )
+
+                        current_geometry = _land_map_geometry_snapshot(
+                            locked_land
+                        )
+
+                        if current_geometry != locked_correction.original_geometry:
+                            messages.error(
+                                request,
+                                "The property's map changed after this request "
+                                "was submitted. No geometry was overwritten. "
+                                "The request remains pending for investigation.",
+                            )
+                            return redirect(
+                                "government-land-map-correction-detail",
+                                pk=correction.pk,
+                            )
+
+                        proposed = locked_correction.proposed_geometry
+                        if not isinstance(proposed, dict):
+                            messages.error(
+                                request,
+                                "The proposed map data is invalid. "
+                                "No changes were made.",
+                            )
+                            return redirect(
+                                "government-land-map-correction-detail",
+                                pk=correction.pk,
+                            )
+
+                        proposed_boundary = proposed.get("boundary_geojson")
+                        try:
+                            latitude, longitude, boundary = (
+                                UserAddLand.parse_map_submission(
+                                    proposed.get("latitude") or "",
+                                    proposed.get("longitude") or "",
+                                    (
+                                        json.dumps(proposed_boundary)
+                                        if proposed_boundary is not None
+                                        else ""
+                                    ),
+                                )
+                            )
+                        except (TypeError, ValueError):
+                            messages.error(
+                                request,
+                                "The proposed geometry failed validation. "
+                                "No changes were made.",
+                            )
+                            return redirect(
+                                "government-land-map-correction-detail",
+                                pk=correction.pk,
+                            )
+
+                        if (
+                            latitude is None
+                            and longitude is None
+                            and boundary is None
+                        ):
+                            messages.error(
+                                request,
+                                "A property map must contain a pin or boundary. "
+                                "No changes were made.",
+                            )
+                            return redirect(
+                                "government-land-map-correction-detail",
+                                pk=correction.pk,
+                            )
+
+                        new_geometry = {
+                            "latitude": (
+                                str(latitude) if latitude is not None else None
+                            ),
+                            "longitude": (
+                                str(longitude) if longitude is not None else None
+                            ),
+                            "boundary_geojson": boundary,
+                        }
+
+                        locked_land.latitude = latitude
+                        locked_land.longitude = longitude
+                        locked_land.boundary_geojson = boundary
+                        locked_land.save(
+                            update_fields=[
+                                "latitude",
+                                "longitude",
+                                "boundary_geojson",
+                                "updated_at",
+                            ]
+                        )
+
+                        models.LandMapAuditLog.objects.create(
+                            land=locked_land,
+                            action="correction_approved",
+                            performed_by=user,
+                            correction_request=locked_correction,
+                            previous_geometry=current_geometry,
+                            new_geometry=new_geometry,
+                            reason=(
+                                "Citizen reason: "
+                                + locked_correction.reason
+                                + "\nPatwari recommendation: "
+                                + locked_correction.patwari_recommendation
+                                + "\nRegistrar decision: "
+                                + remarks
+                            ),
+                        )
+
+                        locked_correction.status = "approved"
+                        locked_correction.registrar_reviewer = user
+                        locked_correction.registrar_decision_remarks = remarks
+                        locked_correction.registrar_decided_at = timezone.now()
+                        locked_correction.save(
+                            update_fields=[
+                                "status",
+                                "registrar_reviewer",
+                                "registrar_decision_remarks",
+                                "registrar_decided_at",
+                                "updated_at",
+                            ]
+                        )
+
+                        messages.success(
+                            request,
+                            "The map correction has been approved. "
+                            "The property map and audit history were updated.",
+                        )
+
+        except correction_model.DoesNotExist:
+            return HttpResponse(status=404)
+        except models.Land.DoesNotExist:
+            return HttpResponse(status=404)
+
+        if action == "recommend":
+            return redirect("government-land-map-correction-list")
+
+        return redirect(
+            "government-land-map-correction-detail",
+            pk=correction.pk,
+        )
+
+    return render(
+        request,
+        "dash/land-map-correction-detail.html",
+        {
+            "correction": correction,
+            "can_review": can_review,
+            "current_stage_roles": current_stage_roles,
+        },
+    )

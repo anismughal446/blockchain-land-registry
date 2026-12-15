@@ -1,0 +1,326 @@
+{% extends 'user/base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="card shadow-sm border-left-primary">
+        <div class="card-header bg-white">
+            <h4 class="text-primary mb-1">Request Property Map Correction</h4>
+            <p class="text-muted mb-0">
+                Property #{{ land.id }} — {{ land.address }}
+            </p>
+        </div>
+
+        <div class="card-body">
+            <div class="alert alert-primary">
+                <strong>Official jurisdiction:</strong>
+                {{ administrative_area.name }}
+                <br>
+                Your existing map will not change until the Land Registrar
+                approves this request after government review.
+            </div>
+
+            {% if error_message %}
+                <div class="alert alert-danger" role="alert">
+                    {{ error_message }}
+                </div>
+            {% endif %}
+
+            <div class="alert alert-info">
+                You may correct the location pin, the property boundary,
+                or both. You may remove either component, but at least one
+                must remain. If both are present, the pin must be inside
+                or on the boundary.
+            </div>
+
+            <form method="post" id="map-correction-form">
+                {% csrf_token %}
+
+                <div class="form-group">
+                    <label for="correction-map">
+                        Property location and boundary
+                    </label>
+                    <div id="correction-map"
+                         style="height:420px;border:1px solid #cbd9e8;border-radius:10px;">
+                    </div>
+                    <small id="correction-map-status"
+                           class="form-text text-muted"
+                           aria-live="polite">
+                        Loading map...
+                    </small>
+                </div>
+
+                <input type="hidden"
+                       name="latitude"
+                       id="correction-latitude"
+                       value="{{ form_values.latitude }}">
+
+                <input type="hidden"
+                       name="longitude"
+                       id="correction-longitude"
+                       value="{{ form_values.longitude }}">
+
+                <input type="hidden"
+                       name="boundary_geojson"
+                       id="correction-boundary"
+                       value="{{ form_values.boundary_geojson|escape }}">
+
+                <div class="form-group">
+                    <button type="button"
+                            id="clear-correction-pin"
+                            class="btn btn-outline-primary btn-sm">
+                        Remove Location Pin
+                    </button>
+
+                    <button type="button"
+                            id="clear-correction-boundary"
+                            class="btn btn-outline-primary btn-sm">
+                        Remove Boundary
+                    </button>
+                </div>
+
+                <div class="form-group">
+                    <label for="correction-reason">
+                        Reason for correction <span class="text-danger">*</span>
+                    </label>
+                    <textarea name="reason"
+                              id="correction-reason"
+                              class="form-control"
+                              rows="4"
+                              maxlength="5000"
+                              required>{{ form_values.reason }}</textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Submit Correction Request
+                </button>
+
+                <a href="{% url 'my-land' %}"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+            </form>
+        </div>
+    </div>
+</div>
+
+<link rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
+
+<style>
+#correction-map {
+    background: #eaf4ff;
+}
+#correction-map-status {
+    color: #52677d;
+}
+</style>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+<script>
+(function () {
+    "use strict";
+
+    var mapElement = document.getElementById("correction-map");
+    var status = document.getElementById("correction-map-status");
+    var latitudeInput = document.getElementById("correction-latitude");
+    var longitudeInput = document.getElementById("correction-longitude");
+    var boundaryInput = document.getElementById("correction-boundary");
+    var form = document.getElementById("map-correction-form");
+
+    if (!window.L || !L.Control.Draw) {
+        status.textContent = "The map library could not be loaded.";
+        return;
+    }
+
+    var map = L.map(mapElement).setView([30.3753, 69.3451], 5);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    var drawnItems = new L.FeatureGroup();
+    map.addLayer(drawnItems);
+
+    var pin = null;
+    var boundaryLayer = null;
+
+    function updatePinInputs() {
+        if (!pin) {
+            latitudeInput.value = "";
+            longitudeInput.value = "";
+            return;
+        }
+
+        var point = pin.getLatLng();
+        latitudeInput.value = point.lat.toFixed(7);
+        longitudeInput.value = point.lng.toFixed(7);
+    }
+
+    function updateBoundaryInput() {
+        if (!boundaryLayer) {
+            boundaryInput.value = "";
+            return;
+        }
+
+        var feature = boundaryLayer.toGeoJSON();
+        boundaryInput.value = JSON.stringify(feature.geometry);
+    }
+
+    function setPin(lat, lng) {
+        if (pin) {
+            map.removeLayer(pin);
+        }
+
+        pin = L.marker([lat, lng], {
+            draggable: true
+        }).addTo(map);
+
+        pin.on("dragend", updatePinInputs);
+        updatePinInputs();
+    }
+
+    map.on("click", function (event) {
+        setPin(event.latlng.lat, event.latlng.lng);
+        status.textContent = "Location pin updated.";
+    });
+
+    map.addControl(new L.Control.Draw({
+        draw: {
+            polyline: false,
+            rectangle: false,
+            circle: false,
+            circlemarker: false,
+            marker: false,
+            polygon: {
+                allowIntersection: false,
+                showArea: true,
+                shapeOptions: {
+                    color: "#2878c7",
+                    weight: 3
+                }
+            }
+        },
+        edit: {
+            featureGroup: drawnItems,
+            remove: true
+        }
+    }));
+
+    map.on(L.Draw.Event.CREATED, function (event) {
+        if (boundaryLayer) {
+            drawnItems.removeLayer(boundaryLayer);
+        }
+
+        boundaryLayer = event.layer;
+        boundaryLayer.setStyle({
+            color: "#2878c7",
+            weight: 3,
+            fillOpacity: 0.15
+        });
+
+        drawnItems.addLayer(boundaryLayer);
+        updateBoundaryInput();
+        status.textContent = "Property boundary updated.";
+    });
+
+    map.on(L.Draw.Event.EDITED, updateBoundaryInput);
+
+    map.on(L.Draw.Event.DELETED, function () {
+        boundaryLayer = null;
+        updateBoundaryInput();
+        status.textContent = "Property boundary removed.";
+    });
+
+    document.getElementById("clear-correction-pin").addEventListener(
+        "click",
+        function () {
+            if (pin) {
+                map.removeLayer(pin);
+                pin = null;
+            }
+            updatePinInputs();
+            status.textContent = "Location pin removed.";
+        }
+    );
+
+    document.getElementById("clear-correction-boundary").addEventListener(
+        "click",
+        function () {
+            if (boundaryLayer) {
+                drawnItems.removeLayer(boundaryLayer);
+                boundaryLayer = null;
+            }
+            updateBoundaryInput();
+            status.textContent = "Property boundary removed.";
+        }
+    );
+
+    // Restore the existing citizen-submitted pin.
+    if (latitudeInput.value && longitudeInput.value) {
+        var lat = Number(latitudeInput.value);
+        var lng = Number(longitudeInput.value);
+
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            setPin(lat, lng);
+            map.setView([lat, lng], 17);
+        }
+    }
+
+    // Restore the existing GeoJSON Polygon.
+    if (boundaryInput.value) {
+        try {
+            var geometry = JSON.parse(boundaryInput.value);
+
+            if (geometry.type !== "Polygon") {
+                throw new Error("Expected Polygon geometry.");
+            }
+
+            boundaryLayer = L.geoJSON(geometry, {
+                style: {
+                    color: "#2878c7",
+                    weight: 3,
+                    fillOpacity: 0.15
+                }
+            }).getLayers()[0];
+
+            if (boundaryLayer) {
+                drawnItems.addLayer(boundaryLayer);
+                map.fitBounds(boundaryLayer.getBounds(), {
+                    padding: [20, 20]
+                });
+            }
+        } catch (error) {
+            status.textContent =
+                "The saved boundary could not be displayed. Please review it.";
+        }
+    }
+
+    form.addEventListener("submit", function (event) {
+        updatePinInputs();
+        updateBoundaryInput();
+
+        if (!latitudeInput.value && !boundaryInput.value) {
+            event.preventDefault();
+            status.textContent =
+                "Keep a location pin, a boundary, or both before submitting.";
+            status.classList.add("text-danger");
+        }
+    });
+
+    if (!status.textContent) {
+        status.textContent =
+            "Click the map to place a pin. Use the polygon tool to draw or edit the boundary.";
+    }
+
+    setTimeout(function () {
+        map.invalidateSize();
+    }, 150);
+})();
+</script>
+{% endblock %}

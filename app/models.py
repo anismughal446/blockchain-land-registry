@@ -2427,3 +2427,192 @@ class CentralAlertEvent(BaseModel):
 
     def __str__(self):
         return "{} - {}".format(self.alert_id, self.action)
+
+
+# ============================================================
+# CITIZEN LAND MAP CORRECTION WORKFLOW
+# ============================================================
+
+class LandMapCorrectionRequest(BaseModel):
+    """
+    Auditable citizen request to correct an existing property's map.
+
+    Original geometry is retained even after approval. The proposed
+    geometry becomes the Land geometry only after final approval.
+    """
+
+    STATUS_CHOICES = (
+        ("pending_patwari", "Pending Patwari Inspection"),
+        ("pending_registrar", "Pending Land Registrar Decision"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    )
+
+    land = models.ForeignKey(
+        Land,
+        on_delete=models.PROTECT,
+        related_name="map_correction_requests",
+    )
+
+    submitted_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="submitted_map_corrections",
+    )
+
+    # Preserve the geometry as it existed when the request was submitted.
+    original_geometry = models.JSONField()
+
+    # Proposed citizen-submitted geometry.
+    proposed_geometry = models.JSONField()
+
+    reason = models.TextField()
+
+    # Jurisdiction is captured explicitly; never infer it from an address.
+    administrative_area = models.ForeignKey(
+        "AdministrativeArea",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="land_map_correction_requests",
+    )
+
+    status = models.CharField(
+        max_length=30,
+        choices=STATUS_CHOICES,
+        default="pending_patwari",
+    )
+
+    patwari_reviewer = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="patwari_map_correction_reviews",
+    )
+
+    patwari_recommendation = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    patwari_reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    registrar_reviewer = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="registrar_map_correction_decisions",
+    )
+
+    registrar_decision_remarks = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    registrar_decided_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("land",),
+                condition=models.Q(
+                    status__in=(
+                        "pending_patwari",
+                        "pending_registrar",
+                    )
+                ),
+                name="unique_active_land_map_correction",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("status", "created_at"),
+                name="land_map_correction_status_idx",
+            ),
+            models.Index(
+                fields=("administrative_area", "status"),
+                name="land_map_correction_area_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return "Map correction {} - {}".format(
+            self.pk,
+            self.get_status_display(),
+        )
+
+
+class LandMapAuditLog(BaseModel):
+    """
+    Immutable history of citizen map edits and approved corrections.
+    """
+
+    ACTION_CHOICES = (
+        ("direct_edit", "Citizen Direct Map Edit"),
+        ("correction_approved", "Government-Approved Map Correction"),
+    )
+
+    land = models.ForeignKey(
+        Land,
+        on_delete=models.PROTECT,
+        related_name="map_audit_logs",
+    )
+
+    action = models.CharField(
+        max_length=30,
+        choices=ACTION_CHOICES,
+    )
+
+    performed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="land_map_audit_actions",
+    )
+
+    correction_request = models.ForeignKey(
+        LandMapCorrectionRequest,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+    )
+
+    previous_geometry = models.JSONField()
+    new_geometry = models.JSONField()
+
+    reason = models.TextField()
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [
+            models.Index(
+                fields=("land", "created_at"),
+                name="land_map_audit_land_date_idx",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError(
+                "LandMapAuditLog entries are immutable."
+            )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError(
+            "LandMapAuditLog entries cannot be deleted."
+        )
+
+    def __str__(self):
+        return "{} - {}".format(self.land_id, self.action)

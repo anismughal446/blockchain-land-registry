@@ -238,6 +238,15 @@
                     <span>Government Workflows</span>
                 </a>
             </li>
+
+            {% if is_patwari or is_land_registrar %}
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'government-land-map-correction-list' %}">
+                    <i class="fas fa-map-marked-alt"></i>
+                    <span>Map Corrections</span>
+                </a>
+            </li>
+            {% endif %}
             <li class="nav-item">
                 <a class="nav-link" href="{% url 'tax-analytics' %}">
                     <i class="fas fa-chart-bar"></i>

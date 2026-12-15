@@ -1,0 +1,241 @@
+{% extends 'dash/base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap">
+        <div>
+            <h1 class="h3 text-primary mb-1">
+                Map Correction Request #{{ correction.pk }}
+            </h1>
+            <p class="text-muted mb-0">
+                Review the citizen's proposed property map changes.
+            </p>
+        </div>
+        <a href="{% url 'government-land-map-correction-list' %}"
+           class="btn btn-outline-primary btn-sm">
+            Back to Correction Queue
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-primary alert-dismissible fade show">
+                {{ message }}
+                <button type="button" class="close" data-dismiss="alert"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+            Request and Property Information
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <p><strong>Request:</strong> #{{ correction.pk }}</p>
+                    <p><strong>Status:</strong> {{ correction.get_status_display }}</p>
+                    <p><strong>Citizen:</strong> {{ correction.submitted_by.username }}</p>
+                    <p><strong>Submitted:</strong>
+                        {{ correction.created_at|date:"Y-m-d H:i" }}
+                    </p>
+                    <p><strong>Administrative Area:</strong>
+                        {{ correction.administrative_area.name|default:"Unavailable" }}
+                    </p>
+                </div>
+                <div class="col-md-6">
+                    <p><strong>Property Owner:</strong> {{ correction.land.user.username }}</p>
+                    <p><strong>Survey / Plot:</strong>
+                        {{ correction.land.survey_no|default:"—" }}
+                    </p>
+                    <p><strong>Property Address:</strong> {{ correction.land.address }}</p>
+                    <p><strong>Property Area:</strong> {{ correction.land.area }}</p>
+                </div>
+            </div>
+
+            <hr>
+            <h6 class="font-weight-bold text-primary">Citizen's Correction Reason</h6>
+            <div class="border rounded p-3 bg-light">
+                {{ correction.reason|linebreaksbr }}
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-secondary text-white">
+                    Original Property Geometry
+                </div>
+                <div class="card-body">
+                    <p><strong>Latitude:</strong>
+                        {{ correction.original_geometry.latitude|default:"Not set" }}
+                    </p>
+                    <p><strong>Longitude:</strong>
+                        {{ correction.original_geometry.longitude|default:"Not set" }}
+                    </p>
+                    <h6 class="font-weight-bold">Original Boundary GeoJSON</h6>
+                    <pre class="border rounded bg-light p-3"
+                         style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ correction.original_geometry.boundary_geojson|default:"No boundary recorded" }}</pre>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-primary text-white">
+                    Citizen's Proposed Geometry
+                </div>
+                <div class="card-body">
+                    <p><strong>Latitude:</strong>
+                        {{ correction.proposed_geometry.latitude|default:"Not set" }}
+                    </p>
+                    <p><strong>Longitude:</strong>
+                        {{ correction.proposed_geometry.longitude|default:"Not set" }}
+                    </p>
+                    <h6 class="font-weight-bold">Proposed Boundary GeoJSON</h6>
+                    <pre class="border rounded bg-light p-3"
+                         style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ correction.proposed_geometry.boundary_geojson|default:"No boundary proposed" }}</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-secondary text-white">
+            Review History
+        </div>
+        <div class="card-body">
+            <h6 class="font-weight-bold">Patwari Inspection</h6>
+            {% if correction.patwari_reviewer %}
+                <p><strong>Reviewed by:</strong>
+                    {{ correction.patwari_reviewer.username }}
+                </p>
+                <p><strong>Reviewed at:</strong>
+                    {{ correction.patwari_reviewed_at|date:"Y-m-d H:i" }}
+                </p>
+                <div class="border rounded p-3 bg-light mb-3">
+                    {{ correction.patwari_recommendation|linebreaksbr }}
+                </div>
+            {% else %}
+                <p class="text-muted">Patwari inspection has not been completed.</p>
+            {% endif %}
+
+            <hr>
+
+            <h6 class="font-weight-bold">Land Registrar Decision</h6>
+            {% if correction.registrar_reviewer %}
+                <p><strong>Decided by:</strong>
+                    {{ correction.registrar_reviewer.username }}
+                </p>
+                <p><strong>Decision time:</strong>
+                    {{ correction.registrar_decided_at|date:"Y-m-d H:i" }}
+                </p>
+                <div class="border rounded p-3 bg-light">
+                    {{ correction.registrar_decision_remarks|linebreaksbr }}
+                </div>
+            {% else %}
+                <p class="text-muted">No Registrar decision has been recorded.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if can_review and correction.status == "pending_patwari" %}
+        <div class="card shadow-sm mb-4 border-primary">
+            <div class="card-header bg-primary text-white">
+                Patwari Inspection and Recommendation
+            </div>
+            <div class="card-body">
+                <p>
+                    Record the inspection findings and forward the request
+                    to the Land Registrar. This action does not change the
+                    property's existing map.
+                </p>
+
+                <form method="post">
+                    {% csrf_token %}
+                    <label for="remarks">Inspection Findings / Recommendation</label>
+                    <textarea class="form-control mb-3"
+                              id="remarks"
+                              name="remarks"
+                              rows="5"
+                              maxlength="5000"
+                              required
+                              placeholder="Record the inspection findings and recommendation"></textarea>
+
+                    <button type="submit"
+                            name="action"
+                            value="recommend"
+                            class="btn btn-primary">
+                        Forward to Land Registrar
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    {% elif can_review and correction.status == "pending_registrar" %}
+        <div class="card shadow-sm mb-4 border-primary">
+            <div class="card-header bg-primary text-white">
+                Final Land Registrar Decision
+            </div>
+            <div class="card-body">
+                <p>
+                    Review the citizen's proposal and Patwari findings.
+                    Approval applies the validated geometry and creates
+                    an immutable map audit entry. Rejection leaves the
+                    existing property geometry unchanged.
+                </p>
+
+                <form method="post">
+                    {% csrf_token %}
+                    <label for="remarks">Mandatory Decision Remarks</label>
+                    <textarea class="form-control mb-3"
+                              id="remarks"
+                              name="remarks"
+                              rows="5"
+                              maxlength="5000"
+                              required
+                              placeholder="Explain the reasons for your final decision"></textarea>
+
+                    <button type="submit"
+                            name="action"
+                            value="approve"
+                            class="btn btn-primary"
+                            onclick="return confirm('Approve this map correction and update the property geometry?');">
+                        Approve Correction
+                    </button>
+
+                    <button type="submit"
+                            name="action"
+                            value="reject"
+                            class="btn btn-outline-danger"
+                            onclick="return confirm('Reject this map correction? The existing map will remain unchanged.');">
+                        Reject Correction
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    {% elif correction.status == "approved" %}
+        <div class="alert alert-primary">
+            This correction has been approved. The property geometry and
+            audit history were updated.
+        </div>
+    {% elif correction.status == "rejected" %}
+        <div class="alert alert-secondary">
+            This correction was rejected. The property's existing geometry
+            was not changed by this request.
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            You can view this request, but you cannot perform an action
+            at its current review stage.
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

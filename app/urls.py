@@ -69,6 +69,11 @@ urlpatterns = [
     path('user/add-user-land/', UserAddLand.as_view(), name='user-add-land'),
     path('user/my-land/', UserMyLand.as_view(), name='my-land'),
     path(
+        'user/land/<int:land_id>/map-correction/',
+        citizen_land_map_correction,
+        name='citizen-land-map-correction',
+    ),
+    path(
         'user/submit-government-workflow/',
         submit_government_workflow,
         name='submit-government-workflow',
@@ -82,6 +87,16 @@ urlpatterns = [
         'government/workflow/<int:pk>/',
         government_workflow_detail,
         name='government-workflow-detail',
+    ),
+    path(
+        'government/map-corrections/',
+        government_land_map_correction_list,
+        name='government-land-map-correction-list',
+    ),
+    path(
+        'government/map-correction/<int:pk>/',
+        government_land_map_correction_detail,
+        name='government-land-map-correction-detail',
     ),
     path('user/request-fard/', request_fard, name='request-fard'),
     path(
