@@ -4177,6 +4177,25 @@ def government_official_land_record_action(request, pk):
                 )
                 return redirect("government-land-record-detail", pk=pk)
 
+            workflow = (
+                models.GovernmentWorkflowCase.objects
+                .select_for_update()
+                .filter(land_id=record.land_id)
+                .first()
+            )
+
+            if (
+                workflow is None
+                or workflow.stage != "approved"
+                or workflow.status != "approved"
+            ):
+                messages.error(
+                    request,
+                    "An official land record can only be verified after "
+                    "final Land Registrar approval.",
+                )
+                return redirect("government-land-record-detail", pk=pk)
+
             record.government_verified = True
             record.verification_date = timezone.now()
             record.save(

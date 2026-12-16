@@ -55,8 +55,8 @@ class OfficialRecordActionTests(TestCase):
             administrative_area=area,
             administrative_area_confirmed=True,
             application_no="APP-" + survey,
-            stage="registrar",
-            status="in_review",
+            stage="approved",
+            status="approved",
             submitted_by=self.citizen,
         )
         return land
@@ -125,6 +125,57 @@ class OfficialRecordActionTests(TestCase):
                 record=self.record
             ).count(),
             count_after_first,
+        )
+
+    def test_verification_requires_final_workflow_approval(self):
+        workflow = self.land.government_workflow
+        invalid_states = [
+            ("patwari", "in_review"),
+            ("kanungo", "in_review"),
+            ("tehsildar", "in_review"),
+            ("registrar", "in_review"),
+            ("rejected", "rejected"),
+            ("returned_to_citizen", "returned"),
+            ("approved", "in_review"),
+            ("registrar", "approved"),
+        ]
+
+        self.client.force_login(self.officer, backend=B)
+
+        for stage, status in invalid_states:
+            with self.subTest(stage=stage, status=status):
+                workflow.stage = stage
+                workflow.status = status
+                workflow.save(update_fields=["stage", "status"])
+
+                response = self._verify()
+
+                self.assertEqual(response.status_code, 302)
+                self.record.refresh_from_db()
+                self.assertFalse(self.record.government_verified)
+                self.assertIsNone(self.record.verification_date)
+                self.assertFalse(
+                    models.OfficialLandRecordAuditLog.objects.filter(
+                        record=self.record,
+                        action="verified",
+                    ).exists()
+                )
+
+    def test_verification_requires_linked_workflow(self):
+        self.land.government_workflow.delete()
+        self.client.force_login(self.officer, backend=B)
+
+        response = self._verify()
+
+        self.assertEqual(response.status_code, 302)
+        self.record.refresh_from_db()
+        self.assertFalse(self.record.government_verified)
+        self.assertIsNone(self.record.verification_date)
+        self.assertFalse(
+            models.OfficialLandRecordAuditLog.objects.filter(
+                record=self.record,
+                action="verified",
+            ).exists()
         )
 
     def test_short_reason_is_rejected_without_verification(self):
